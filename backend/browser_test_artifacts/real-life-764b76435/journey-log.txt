@@ -1,0 +1,71 @@
+2026-11-24T16:58:53 
+[START] RLAT-01: Owner registration
+2026-11-24T16:59:03 [PASS] RLAT-01
+2026-11-24T16:59:03 
+[START] RLAT-02: Owner configures business
+2026-11-24T16:59:12 [PASS] RLAT-02
+2026-11-24T16:59:12 
+[START] RLAT-03: Owner provisions manager and staff
+2026-11-24T16:59:21 [PASS] RLAT-03
+2026-11-24T16:59:21 
+[START] RLAT-04: Team first login and password changes
+2026-11-24T16:59:24 Authenticating: manager-764b76435@queuebee.test
+2026-11-24T16:59:26 Login API status: 200
+2026-11-24T16:59:29 Change password API status: 200
+2026-11-24T16:59:29 Password successfully changed: manager-764b76435@queuebee.test
+2026-11-24T16:59:31 Workspace access successful: manager-764b76435@queuebee.test
+2026-11-24T16:59:33 Authenticating: staff-north-764b76435@queuebee.test
+2026-11-24T16:59:34 Login API status: 200
+2026-11-24T16:59:37 Change password API status: 200
+2026-11-24T16:59:37 Password successfully changed: staff-north-764b76435@queuebee.test
+2026-11-24T16:59:37 Workspace access successful: staff-north-764b76435@queuebee.test
+2026-11-24T16:59:39 Authenticating: staff-south-764b76435@queuebee.test
+2026-11-24T16:59:40 Login API status: 200
+2026-11-24T16:59:43 Change password API status: 200
+2026-11-24T16:59:43 Password successfully changed: staff-south-764b76435@queuebee.test
+2026-11-24T16:59:43 Workspace access successful: staff-south-764b76435@queuebee.test
+2026-11-24T16:59:44 [PASS] RLAT-04
+2026-11-24T16:59:44 
+[START] RLAT-05: Scoped manager configures South
+2026-11-24T16:59:52 [PASS] RLAT-05
+2026-11-24T16:59:52 
+[START] RLAT-06: Staff opens assigned counters
+2026-11-24T16:59:54 [PASS] RLAT-06
+2026-11-24T16:59:54 
+[START] RLAT-07: QR download and mobile customers
+2026-11-24T17:00:31 [PASS] RLAT-07
+2026-11-24T17:00:31 
+[START] RLAT-08: FIFO and duplicate join protection
+2026-11-24T17:00:35 [PASS] RLAT-08
+2026-11-24T17:00:35 
+[START] RLAT-09: North staff serves first customer
+2026-11-24T17:01:03 [PASS] RLAT-09
+2026-11-24T17:01:03 
+[START] RLAT-10: Customer cancellation and no-show
+2026-11-24T17:01:04 REQUEST FAILED: N2 GET /api/v1/public/tickets/94621f83-d1a0-40e6-9830-cfd723b70348/ net::ERR_ABORTED
+2026-11-24T17:01:22 [PASS] RLAT-10
+2026-11-24T17:01:22 
+[START] RLAT-11: Manager, staff and TV live operations
+2026-11-24T17:02:08 [PASS] RLAT-11
+2026-11-24T17:02:08 
+[START] RLAT-12: Owner operations and role restrictions
+2026-11-24T17:02:56 REQUEST FAILED: MANAGER GET /_next/static/webpack/webpack.8bd564d4eb9df8b1.hot-update.js net::ERR_ABORTED
+2026-11-24T17:02:58 [PASS] RLAT-12
+2026-11-24T17:02:58 
+[START] RLAT-13: End-of-day queue closure
+2026-11-24T17:03:08 [PASS] RLAT-13
+2026-11-24T17:03:08 
+[START] RLAT-14: Owner and manager reports
+2026-11-24T17:03:12 [PASS] RLAT-14
+2026-11-24T17:03:12 
+[START] RLAT-15: Reassignment, demotion and revocation
+2026-11-24T17:03:26 [PASS] RLAT-15
+2026-11-24T17:03:26 
+[START] RLAT-16: Logout, login and final persistence
+2026-11-24T17:03:29 Authenticating: owner-764b76435@queuebee.test
+2026-11-24T17:03:31 Login API status: 200
+2026-11-24T17:03:33 Workspace access successful: owner-764b76435@queuebee.test
+2026-11-24T17:03:46 [PASS] RLAT-16
+2026-11-24T17:04:01 [PASS] DATABASE_VERIFICATION
+2026-11-24T17:04:01 REAL-LIFE ACCEPTANCE PASSED: 16/16 stages
+2026-11-24T17:04:01 Evidence directory: D:\QueueBee\backend\browser_test_artifacts\real-life-764b76435

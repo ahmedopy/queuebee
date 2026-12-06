@@ -1,0 +1,58 @@
+.toolbar, .actions, .tabs, .filterLine, .selectionLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.toolbar { justify-content: space-between; margin-bottom: 8px; }
+.toolbar h2 { margin: 0; font-size: 19px; }
+.tabs { margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.tab { border: 0; background: transparent; color: var(--ink-2); font: inherit; padding: 8px 10px; cursor: pointer; border-bottom: 2px solid transparent; }
+.activeTab { color: var(--teal); border-bottom-color: var(--teal); font-weight: 700; }
+.preview { color: var(--ink-2); font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px 7px; }
+.muted { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; align-items: start; }
+.grid > * { min-width: 0; }
+.filterLine { align-items: end; }
+.filterLine :global(.field) { margin: 0; flex: 1 1 125px; min-width: 0; }
+.filterLine input, .filterLine select { min-width: 0; width: 100%; }
+.filterGroup { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 0; min-width: 0; }
+.filterGroup legend { font-size: 13px; font-weight: 700; }
+.filterGroup label, .option { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.filterGroup input, .option input { accent-color: var(--teal); }
+.filterGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 8px 0; }
+.option { align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 7px; }
+.optionSelected { border-color: var(--teal); background: var(--teal-light); }
+.option input { margin-top: 4px; }
+.option strong { display: block; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.row strong { text-align: right; overflow-wrap: anywhere; }
+.row:last-child { border-bottom: 0; }
+.chart { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.donut { width: 110px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.donutCenter { width: 72%; aspect-ratio: 1; border-radius: 50%; background: white; display: grid; place-content: center; text-align: center; }
+.donutCenter strong { font-size: 22px; }
+.legend { flex: 1; min-width: 145px; }
+.legend .row { padding: 3px 0; font-size: 12px; }
+.dot { width: 9px; height: 9px; display: inline-block; border-radius: 50%; margin-right: 5px; }
+.selectionLine { margin: 5px 0; justify-content: space-between; }
+.tableRegion { min-width: 0; overflow: visible; }
+.tableRegion :global(.data-table) { min-width: 0; }
+.track { height: 6px; border-radius: 5px; overflow: hidden; background: var(--line); margin: 4px 0 7px; }
+.track > span { display: block; height: 100%; background: var(--teal); }
+.tab:focus-visible, .filterGroup input:focus-visible, .option input:focus-visible, .tableRegion:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media(max-width: 1050px) { .filterGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 780px) { .grid, .filterGrid { grid-template-columns: minmax(0,1fr); } .tab, .option, .filterGroup label { min-height: 44px; } }
+
+.compactNote { margin: 4px 0 8px; }
+.timingGrid :global(.panel-heading) { margin-bottom: 6px; }
+@media (min-width: 1280px) and (max-height: 600px) {
+  :global(.app-content) .reportStats:global(.report-stats-grid) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 7px;
+  }
+  :global(.app-content) .reportStats :global(.stat-card) { padding: 8px; gap: 3px; }
+  :global(.app-content) .reportStats :global(.stat-icon) { width: 24px; height: 24px; flex: none; }
+  :global(.app-content) .reportStats :global(.stat-top) { gap: 4px; }
+  .timingGrid :global(.panel) { padding: 10px 12px; }
+}

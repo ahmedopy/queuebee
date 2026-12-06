@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "pages": [
+    { "key": "overview", "label": "Overview", "route": "/app" },
+    { "key": "queue", "label": "Live queue", "route": "/app/queue" },
+    { "key": "branches", "label": "Branches", "route": "/app/branches" },
+    { "key": "services", "label": "Services & eligibility", "route": "/app/services" },
+    { "key": "counters", "label": "Counters", "route": "/app/counters" },
+    { "key": "team", "label": "Team members & roles", "route": "/app/staff" },
+    { "key": "reports", "label": "Reports", "route": "/app/reports" },
+    { "key": "plan", "label": "My plan", "route": "/app/plan" },
+    { "key": "setup", "label": "Setup guide", "route": "/app/setup" }
+  ],
+  "actions": ["view", "edit", "delete"],
+  "defaults": {
+    "OWNER": {
+      "overview": ["view", "edit", "delete"],
+      "queue": ["view", "edit", "delete"],
+      "branches": ["view", "edit", "delete"],
+      "services": ["view", "edit", "delete"],
+      "counters": ["view", "edit", "delete"],
+      "team": ["view", "edit", "delete"],
+      "reports": ["view", "edit", "delete"],
+      "plan": ["view", "edit", "delete"],
+      "setup": ["view", "edit", "delete"]
+    },
+    "MANAGER": {
+      "overview": ["view"],
+      "queue": ["view", "edit"],
+      "branches": ["view"],
+      "services": ["view", "edit"],
+      "counters": ["view", "edit"],
+      "team": [],
+      "reports": ["view"],
+      "plan": [],
+      "setup": []
+    },
+    "STAFF": {
+      "overview": ["view"],
+      "queue": ["view", "edit"],
+      "branches": [],
+      "services": [],
+      "counters": ["view", "edit"],
+      "team": [],
+      "reports": [],
+      "plan": [],
+      "setup": []
+    }
+  }
+}

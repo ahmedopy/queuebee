@@ -1,0 +1,53 @@
+2026-11-24T16:33:19 
+[START] RLAT-01: Owner registration
+2026-11-24T16:33:28 [PASS] RLAT-01
+2026-11-24T16:33:28 
+[START] RLAT-02: Owner configures business
+2026-11-24T16:33:37 [PASS] RLAT-02
+2026-11-24T16:33:37 
+[START] RLAT-03: Owner provisions manager and staff
+2026-11-24T16:33:45 [PASS] RLAT-03
+2026-11-24T16:33:45 
+[START] RLAT-04: Team first login and password changes
+2026-11-24T16:33:47 Authenticating: manager-7f62b851a@queuebee.test
+2026-11-24T16:33:49 Login API status: 200
+2026-11-24T16:33:53 Change password API status: 200
+2026-11-24T16:33:53 Password successfully changed: manager-7f62b851a@queuebee.test
+2026-11-24T16:33:55 Workspace access successful: manager-7f62b851a@queuebee.test
+2026-11-24T16:33:57 Authenticating: staff-north-7f62b851a@queuebee.test
+2026-11-24T16:33:58 Login API status: 200
+2026-11-24T16:34:01 Change password API status: 200
+2026-11-24T16:34:01 Password successfully changed: staff-north-7f62b851a@queuebee.test
+2026-11-24T16:34:01 Workspace access successful: staff-north-7f62b851a@queuebee.test
+2026-11-24T16:34:02 Authenticating: staff-south-7f62b851a@queuebee.test
+2026-11-24T16:34:04 Login API status: 200
+2026-11-24T16:34:06 Change password API status: 200
+2026-11-24T16:34:06 Password successfully changed: staff-south-7f62b851a@queuebee.test
+2026-11-24T16:34:07 Workspace access successful: staff-south-7f62b851a@queuebee.test
+2026-11-24T16:34:07 [PASS] RLAT-04
+2026-11-24T16:34:07 
+[START] RLAT-05: Scoped manager configures South
+2026-11-24T16:34:16 [PASS] RLAT-05
+2026-11-24T16:34:16 
+[START] RLAT-06: Staff opens assigned counters
+2026-11-24T16:34:18 [PASS] RLAT-06
+2026-11-24T16:34:18 
+[START] RLAT-07: QR download and mobile customers
+2026-11-24T16:34:45 [PASS] RLAT-07
+2026-11-24T16:34:45 
+[START] RLAT-08: FIFO and duplicate join protection
+2026-11-24T16:34:50 [PASS] RLAT-08
+2026-11-24T16:34:50 
+[START] RLAT-09: North staff serves first customer
+2026-11-24T16:35:18 [PASS] RLAT-09
+2026-11-24T16:35:18 
+[START] RLAT-10: Customer cancellation and no-show
+2026-11-24T16:35:44 [PASS] RLAT-10
+2026-11-24T16:35:44 
+[START] RLAT-11: Manager, staff and TV live operations
+2026-11-24T16:36:31 [PASS] RLAT-11
+2026-11-24T16:36:31 
+[START] RLAT-12: Owner operations and role restrictions
+2026-11-24T16:37:06 [FAIL] RLAT-12: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for get_by_role("button", name=re.compile(r"Haircut", re.IGNORECASE))

@@ -1,0 +1,159 @@
+"""QueueBee multi-branch serializers.
+
+Use with the fresh multi-branch businesses/models.py.
+Permission checks, plan quotas and safe deletion belong in views.py, not here.
+"""
+
+from rest_framework import serializers
+
+from .models import (
+    Business,
+    Branch,
+    Service,
+    BranchService,
+    Counter,
+    CounterService,
+    SaaSPlan,
+    Subscription,
+)
+
+
+def _session_business_id(serializer):
+    """Active business selected at login; views must also verify Membership."""
+    request = serializer.context.get("request")
+    return request.session.get("business_id") if request else None
+
+
+def _ensure_current_business(serializer, business_id, field="business"):
+    selected_id = _session_business_id(serializer)
+    if selected_id is not None and str(selected_id) != str(business_id):
+        raise serializers.ValidationError({field: "This record belongs to another business."})
+
+
+class BusinessCreateSerializer(serializers.Serializer):
+    """Used by the existing business-create flow (creates multiple models)."""
+    name = serializers.CharField(max_length=120)
+    slug = serializers.SlugField(max_length=120)
+    plan_code = serializers.ChoiceField(choices=SaaSPlan.Code.choices)
+
+
+class BusinessSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Business
+        fields = ("id", "name", "slug", "owner", "business_code", "created_at")
+        read_only_fields = fields
+
+
+class BranchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Branch
+        fields = ("id", "business", "name", "slug", "address", "is_active")
+        read_only_fields = ("id", "business")
+
+    def validate(self, attrs):
+        if self.instance:
+            _ensure_current_business(self, self.instance.business_id)
+        return attrs
+
+
+class ServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Service
+        fields = ("id", "business", "name", "slug", "description", "is_active")
+        read_only_fields = ("id", "business")
+
+    def validate(self, attrs):
+        if self.instance:
+            _ensure_current_business(self, self.instance.business_id)
+        return attrs
+
+
+class BranchServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BranchService
+        fields = (
+            "id", "branch", "service", "token_prefix", "is_active",
+            "last_issued_date", "last_issued_number",
+        )
+        read_only_fields = ("id", "last_issued_date", "last_issued_number")
+
+    def validate_token_prefix(self, value):
+        value = value.strip().upper()
+        if not (1 <= len(value) <= 3 and value.isascii() and value.isalpha()):
+            raise serializers.ValidationError("Use 1–3 English letters (A–Z).")
+        return value
+
+    def validate(self, attrs):
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        service = attrs.get("service", getattr(self.instance, "service", None))
+        if branch and service:
+            if branch.business_id != service.business_id:
+                raise serializers.ValidationError({"service": "Service belongs to another business."})
+            _ensure_current_business(self, branch.business_id, "branch")
+        if self.instance:
+            for field in ("branch", "service", "token_prefix"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: "This field cannot be changed after creation."})
+        return attrs
+
+
+class CounterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Counter
+        fields = ("id", "business", "branch", "number", "label", "is_active", "is_open")
+        read_only_fields = ("id", "business")
+        extra_kwargs = {"label": {"required": False, "allow_blank": True}}
+
+    def validate(self, attrs):
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        if branch:
+            _ensure_current_business(self, branch.business_id, "branch")
+        if self.instance and "branch" in attrs and attrs["branch"] != self.instance.branch:
+            raise serializers.ValidationError({"branch": "Cannot move an existing counter to another branch."})
+        if self.instance and "number" in attrs and attrs["number"] != self.instance.number:
+            raise serializers.ValidationError({"number": "Counter number cannot be changed after creation."})
+        if attrs.get("is_open") and not attrs.get("is_active", getattr(self.instance, "is_active", True)):
+            raise serializers.ValidationError({"is_open": "An inactive counter cannot be opened."})
+        if not self.instance and not attrs.get("label", "").strip() and "number" in attrs:
+            attrs["label"] = f"Counter {attrs['number']}"
+        return attrs
+
+
+class CounterServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CounterService
+        fields = ("id", "counter", "branch_service", "is_active")
+        read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        counter = attrs.get("counter", getattr(self.instance, "counter", None))
+        offering = attrs.get("branch_service", getattr(self.instance, "branch_service", None))
+        if counter and offering:
+            if counter.branch_id != offering.branch_id:
+                raise serializers.ValidationError({"branch_service": "Counter and service must be in the same branch."})
+            _ensure_current_business(self, counter.business_id, "counter")
+        if self.instance:
+            for field in ("counter", "branch_service"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: "Delete this mapping and create another one instead."})
+        return attrs
+
+
+class SaaSPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SaaSPlan
+        fields = ("code", "name", "max_branches", "max_counters", "max_members", "is_active")
+        read_only_fields = fields
+
+
+# Keep this name for compatibility with existing businesses/views.py imports.
+PlanSerializer = SaaSPlanSerializer
+
+
+class SubscriptionSerializer(serializers.ModelSerializer):
+    plan_code = serializers.CharField(source="plan.code", read_only=True)
+
+    class Meta:
+        model = Subscription
+        fields = ("id", "business", "plan", "plan_code", "status", "started_at")
+        read_only_fields = fields

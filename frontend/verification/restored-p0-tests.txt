@@ -1,0 +1,734 @@
+
+> queuebee-frontend@1.0.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: sample report excludes test records and deduplicates visits independently of service stages
+ok 1 - sample report excludes test records and deduplicates visits independently of service stages
+  ---
+  duration_ms: 4.039642
+  type: 'test'
+  ...
+# Subtest: date and multiple dimension filters use explicit empty selection rather than silently including all
+ok 2 - date and multiple dimension filters use explicit empty selection rather than silently including all
+  ---
+  duration_ms: 0.447007
+  type: 'test'
+  ...
+# Subtest: sample CSV is labeled and neutralizes spreadsheet formulas and escapes quotes
+ok 3 - sample CSV is labeled and neutralizes spreadsheet formulas and escapes quotes
+  ---
+  duration_ms: 0.733544
+  type: 'test'
+  ...
+# Subtest: branch summary does not include another branch, duplicate ticket or inactive counter
+ok 4 - branch summary does not include another branch, duplicate ticket or inactive counter
+  ---
+  duration_ms: 1.079544
+  type: 'test'
+  ...
+# Subtest: status breakdown requires complete, consistent server counts
+ok 5 - status breakdown requires complete, consistent server counts
+  ---
+  duration_ms: 0.590419
+  type: 'test'
+  ...
+# Subtest: new settings and analytics previews are local only and owner gate is explicit
+ok 6 - new settings and analytics previews are local only and owner gate is explicit
+  ---
+  duration_ms: 1.042041
+  type: 'test'
+  ...
+# Subtest: sample calendar navigates complete week and month boundaries
+ok 7 - sample calendar navigates complete week and month boundaries
+  ---
+  duration_ms: 3.215807
+  type: 'test'
+  ...
+# Subtest: sample slot rejects overlapping reservations, break, invalid date and closing time
+ok 8 - sample slot rejects overlapping reservations, break, invalid date and closing time
+  ---
+  duration_ms: 1.046262
+  type: 'test'
+  ...
+# Subtest: only reserved sample appointments are eligible for bulk selection
+ok 9 - only reserved sample appointments are eligible for bulk selection
+  ---
+  duration_ms: 0.42276
+  type: 'test'
+  ...
+# Subtest: call-event identifiers deduplicate polling and preserve distinct recalls
+ok 10 - call-event identifiers deduplicate polling and preserve distinct recalls
+  ---
+  duration_ms: 0.608265
+  type: 'test'
+  ...
+# Subtest: offline or disabled sample observations are seeded without later replay
+ok 11 - offline or disabled sample observations are seeded without later replay
+  ---
+  duration_ms: 0.314558
+  type: 'test'
+  ...
+# Subtest: appointment and sound previews do not call live APIs or storage
+ok 12 - appointment and sound previews do not call live APIs or storage
+  ---
+  duration_ms: 1.554088
+  type: 'test'
+  ...
+# Subtest: real TV retains existing public display endpoint and 5-second interval without inferred audio IDs
+ok 13 - real TV retains existing public display endpoint and 5-second interval without inferred audio IDs
+  ---
+  duration_ms: 0.389299
+  type: 'test'
+  ...
+# Subtest: apply hours updates only selected weekdays without mutating the original
+ok 14 - apply hours updates only selected weekdays without mutating the original
+  ---
+  duration_ms: 2.318072
+  type: 'test'
+  ...
+# Subtest: invalid opening hours and last admission are rejected; closed days need no times
+ok 15 - invalid opening hours and last admission are rejected; closed days need no times
+  ---
+  duration_ms: 0.30053
+  type: 'test'
+  ...
+# Subtest: CSV parses quoted addresses and escaped quotes and excludes duplicates
+ok 16 - CSV parses quoted addresses and escaped quotes and excludes duplicates
+  ---
+  duration_ms: 4.144316
+  type: 'test'
+  ...
+# Subtest: CSV rejects bad headers, malformed quotes and unbounded input
+ok 17 - CSV rejects bad headers, malformed quotes and unbounded input
+  ---
+  duration_ms: 1.47953
+  type: 'test'
+  ...
+# Subtest: configuration checks fail closed for unavailable records and do not certify launch
+ok 18 - configuration checks fail closed for unavailable records and do not certify launch
+  ---
+  duration_ms: 0.602871
+  type: 'test'
+  ...
+# Subtest: readiness ignores other branches, inactive resources and incompatible mappings
+ok 19 - readiness ignores other branches, inactive resources and incompatible mappings
+  ---
+  duration_ms: 0.412558
+  type: 'test'
+  ...
+# Subtest: selection intersects the authorized loaded records and removes duplicate IDs
+ok 20 - selection intersects the authorized loaded records and removes duplicate IDs
+  ---
+  duration_ms: 2.031304
+  type: 'test'
+  ...
+# Subtest: empty selection is neither all nor mixed
+ok 21 - empty selection is neither all nor mixed
+  ---
+  duration_ms: 0.329929
+  type: 'test'
+  ...
+# Subtest: partial and full selections are accurately distinguished
+ok 22 - partial and full selections are accurately distinguished
+  ---
+  duration_ms: 0.287543
+  type: 'test'
+  ...
+# Subtest: records removed from access or filters are not retained as selected
+ok 23 - records removed from access or filters are not retained as selected
+  ---
+  duration_ms: 0.349773
+  type: 'test'
+  ...
+# Subtest: shared bulk controls expose selected count and a visible clear action
+ok 24 - shared bulk controls expose selected count and a visible clear action
+  ---
+  duration_ms: 1.43513
+  type: 'test'
+  ...
+# Subtest: sample package prevents duplicate included services
+ok 25 - sample package prevents duplicate included services
+  ---
+  duration_ms: 1.418945
+  type: 'test'
+  ...
+# Subtest: Select All uses only compatible individual services
+ok 26 - Select All uses only compatible individual services
+  ---
+  duration_ms: 3.173305
+  type: 'test'
+  ...
+# Subtest: individual-only and empty choices have correct sample totals
+ok 27 - individual-only and empty choices have correct sample totals
+  ---
+  duration_ms: 0.296144
+  type: 'test'
+  ...
+# Subtest: customer preview has no live API, storage or payment integration
+ok 28 - customer preview has no live API, storage or payment integration
+  ---
+  duration_ms: 1.23451
+  type: 'test'
+  ...
+# Subtest: existing real customer contract and browser cancellation guard remain
+ok 29 - existing real customer contract and browser cancellation guard remain
+  ---
+  duration_ms: 0.625078
+  type: 'test'
+  ...
+# Subtest: preview: login, IDempotent join, same-session cancellation and reports
+ok 30 - preview: login, IDempotent join, same-session cancellation and reports
+  ---
+  duration_ms: 824.7971
+  type: 'test'
+  ...
+# Subtest: preview: counter busy, quotas and owner signup without role selector
+ok 31 - preview: counter busy, quotas and owner signup without role selector
+  ---
+  duration_ms: 556.568892
+  type: 'test'
+  ...
+# Subtest: owner creates staff and manager logins, each requires business code
+ok 32 - owner creates staff and manager logins, each requires business code
+  ---
+  duration_ms: 1887.474997
+  type: 'test'
+  ...
+# Subtest: owner signup atomically saves the requested business subscription and OWNER membership
+ok 33 - owner signup atomically saves the requested business subscription and OWNER membership
+  ---
+  duration_ms: 448.815831
+  type: 'test'
+  ...
+# Subtest: invalid signup plan does not leave a registered user behind
+ok 34 - invalid signup plan does not leave a registered user behind
+  ---
+  duration_ms: 223.663516
+  type: 'test'
+  ...
+# Subtest: owner can create a second business with a distinct login code and plan
+ok 35 - owner can create a second business with a distinct login code and plan
+  ---
+  duration_ms: 561.469486
+  type: 'test'
+  ...
+# Subtest: team provisioning never overwrites existing login or creates owner roles
+ok 36 - team provisioning never overwrites existing login or creates owner roles
+  ---
+  duration_ms: 447.430127
+  type: 'test'
+  ...
+# Subtest: owner can change plans; new limits apply and original expiration is preserved
+ok 37 - owner can change plans; new limits apply and original expiration is preserved
+  ---
+  duration_ms: 667.436437
+  type: 'test'
+  ...
+# Subtest: manager or staff cannot change a business subscription
+ok 38 - manager or staff cannot change a business subscription
+  ---
+  duration_ms: 447.649938
+  type: 'test'
+  ...
+# Subtest: public sample routes are excluded from production by default
+ok 39 - public sample routes are excluded from production by default
+  ---
+  duration_ms: 1.154332
+  type: 'test'
+  ...
+# Subtest: branch management tabs defer loading until needed
+ok 40 - branch management tabs defer loading until needed
+  ---
+  duration_ms: 0.579995
+  type: 'test'
+  ...
+# Subtest: slugify produces safe lowercase slug
+ok 41 - slugify produces safe lowercase slug
+  ---
+  duration_ms: 10.530488
+  type: 'test'
+  ...
+# Subtest: paginated DRF list extraction
+ok 42 - paginated DRF list extraction
+  ---
+  duration_ms: 2.941893
+  type: 'test'
+  ...
+# Subtest: roles recognize scoped branches
+ok 43 - roles recognize scoped branches
+  ---
+  duration_ms: 0.423564
+  type: 'test'
+  ...
+# Subtest: status labels and nullable durations
+ok 44 - status labels and nullable durations
+  ---
+  duration_ms: 4.152192
+  type: 'test'
+  ...
+# Subtest: branch metrics deduplicate active tickets and retain previous-day serving
+ok 45 - branch metrics deduplicate active tickets and retain previous-day serving
+  ---
+  duration_ms: 2.741741
+  type: 'test'
+  ...
+# Subtest: counter filters are assigned-counter filters, never inferred eligibility
+ok 46 - counter filters are assigned-counter filters, never inferred eligibility
+  ---
+  duration_ms: 0.66496
+  type: 'test'
+  ...
+# Subtest: bulk transfer skips called, serving and terminal tickets and detects missing IDs
+ok 47 - bulk transfer skips called, serving and terminal tickets and detects missing IDs
+  ---
+  duration_ms: 2.605172
+  type: 'test'
+  ...
+# Subtest: bulk cancellation cannot include ongoing service or terminal tickets
+ok 48 - bulk cancellation cannot include ongoing service or terminal tickets
+  ---
+  duration_ms: 1.146403
+  type: 'test'
+  ...
+# Subtest: elapsed wait is derived from timestamps, invalid or future timestamps are unknown
+ok 49 - elapsed wait is derived from timestamps, invalid or future timestamps are unknown
+  ---
+  duration_ms: 0.582648
+  type: 'test'
+  ...
+# Subtest: no effective access means no branch access
+ok 50 - no effective access means no branch access
+  ---
+  duration_ms: 2.065789
+  type: 'test'
+  ...
+# Subtest: all non-owner roles fail closed with empty scope
+ok 51 - all non-owner roles fail closed with empty scope
+  ---
+  duration_ms: 1.284887
+  type: 'test'
+  ...
+# Subtest: multiple branches allow only assigned IDs
+ok 52 - multiple branches allow only assigned IDs
+  ---
+  duration_ms: 0.285191
+  type: 'test'
+  ...
+# Subtest: explicit all branches works for every role
+ok 53 - explicit all branches works for every role
+  ---
+  duration_ms: 0.23742
+  type: 'test'
+  ...
+# Subtest: stale membership cannot override latest effective scope
+ok 54 - stale membership cannot override latest effective scope
+  ---
+  duration_ms: 0.313634
+  type: 'test'
+  ...
+# Subtest: missing permission API cannot grant default owner permissions
+ok 55 - missing permission API cannot grant default owner permissions
+  ---
+  duration_ms: 0.216946
+  type: 'test'
+  ...
+# Subtest: delete permission does not imply edit permission
+ok 56 - delete permission does not imply edit permission
+  ---
+  duration_ms: 0.723838
+  type: 'test'
+  ...
+# Subtest: edit and delete require view permission
+ok 57 - edit and delete require view permission
+  ---
+  duration_ms: 0.438118
+  type: 'test'
+  ...
+# Subtest: bulk edit and delete selection exclude protected pages and establish view access
+ok 58 - bulk edit and delete selection exclude protected pages and establish view access
+  ---
+  duration_ms: 2.318534
+  type: 'test'
+  ...
+# Subtest: clearing view in bulk clears dependent edit and delete permissions
+ok 59 - clearing view in bulk clears dependent edit and delete permissions
+  ---
+  duration_ms: 1.188914
+  type: 'test'
+  ...
+# Subtest: unknown permission actions cannot change permissions
+ok 60 - unknown permission actions cannot change permissions
+  ---
+  duration_ms: 0.320174
+  type: 'test'
+  ...
+# Subtest: all thirteen document routes and the additional counters route exist
+ok 61 - all thirteen document routes and the additional counters route exist
+  ---
+  duration_ms: 1.760795
+  type: 'test'
+  ...
+# Subtest: public and staff polling intervals match spec
+ok 62 - public and staff polling intervals match spec
+  ---
+  duration_ms: 2.302411
+  type: 'test'
+  ...
+# Subtest: public registration has no role selector; owner creates team users
+ok 63 - public registration has no role selector; owner creates team users
+  ---
+  duration_ms: 0.671629
+  type: 'test'
+  ...
+# Subtest: signup and plan management use the new business-scoped subscription contract
+ok 64 - signup and plan management use the new business-scoped subscription contract
+  ---
+  duration_ms: 0.801608
+  type: 'test'
+  ...
+# Subtest: global services: owner and unscoped manager can modify
+ok 65 - global services: owner and unscoped manager can modify
+  ---
+  duration_ms: 2.108765
+  type: 'test'
+  ...
+# Subtest: global services: scoped manager, staff and unknown role cannot modify
+ok 66 - global services: scoped manager, staff and unknown role cannot modify
+  ---
+  duration_ms: 0.210699
+  type: 'test'
+  ...
+# Subtest: scoped manager: services without active service requests authorized help
+ok 67 - scoped manager: services without active service requests authorized help
+  ---
+  duration_ms: 0.346835
+  type: 'test'
+  ...
+# Subtest: scoped manager: offerings without active service requests authorized help
+ok 68 - scoped manager: offerings without active service requests authorized help
+  ---
+  duration_ms: 0.126038
+  type: 'test'
+  ...
+# Subtest: scoped manager: mappings without active service requests authorized help
+ok 69 - scoped manager: mappings without active service requests authorized help
+  ---
+  duration_ms: 0.169537
+  type: 'test'
+  ...
+# Subtest: scoped manager: inactive service does not offer create action
+ok 70 - scoped manager: inactive service does not offer create action
+  ---
+  duration_ms: 0.430973
+  type: 'test'
+  ...
+# Subtest: scoped manager: counter guidance does not link to service creation
+ok 71 - scoped manager: counter guidance does not link to service creation
+  ---
+  duration_ms: 0.501792
+  type: 'test'
+  ...
+# Subtest: scoped manager: branch offering setup remains available
+ok 72 - scoped manager: branch offering setup remains available
+  ---
+  duration_ms: 0.122416
+  type: 'test'
+  ...
+# Subtest: scoped manager: mapping setup remains available
+ok 73 - scoped manager: mapping setup remains available
+  ---
+  duration_ms: 0.368227
+  type: 'test'
+  ...
+# Subtest: business-wide manager: service creation guidance remains available
+ok 74 - business-wide manager: service creation guidance remains available
+  ---
+  duration_ms: 0.456977
+  type: 'test'
+  ...
+# Subtest: scoped manager: search can still be cleared
+ok 75 - scoped manager: search can still be cleared
+  ---
+  duration_ms: 0.151276
+  type: 'test'
+  ...
+# Subtest: page select-all preserves selections from other pages and excludes unauthorized IDs
+ok 76 - page select-all preserves selections from other pages and excludes unauthorized IDs
+  ---
+  duration_ms: 1.556052
+  type: 'test'
+  ...
+# Subtest: global and contextual service workspaces share the same implementation
+ok 77 - global and contextual service workspaces share the same implementation
+  ---
+  duration_ms: 1.068914
+  type: 'test'
+  ...
+# Subtest: future package and advanced settings previews have no production API or persistence
+ok 78 - future package and advanced settings previews have no production API or persistence
+  ---
+  duration_ms: 0.640925
+  type: 'test'
+  ...
+# Subtest: branch service workspace scopes offerings, counters and mappings to the selected branch
+ok 79 - branch service workspace scopes offerings, counters and mappings to the selected branch
+  ---
+  duration_ms: 1.261746
+  type: 'test'
+  ...
+# Subtest: branch context lists existing master services and does not create duplicate Service records
+ok 80 - branch context lists existing master services and does not create duplicate Service records
+  ---
+  duration_ms: 1.533723
+  type: 'test'
+  ...
+# Subtest: service detail uses one contextual workflow and keeps relationship records distinct
+ok 81 - service detail uses one contextual workflow and keeps relationship records distinct
+  ---
+  duration_ms: 1.114001
+  type: 'test'
+  ...
+# Subtest: counter eligibility opens in counter context and never navigates to global mappings
+ok 82 - counter eligibility opens in counter context and never navigates to global mappings
+  ---
+  duration_ms: 0.668973
+  type: 'test'
+  ...
+# Subtest: service mapping counts include only active CounterService records
+ok 83 - service mapping counts include only active CounterService records
+  ---
+  duration_ms: 0.429538
+  type: 'test'
+  ...
+# Subtest: live eligibility and counter state remain fail-closed when backend flags are unknown
+ok 84 - live eligibility and counter state remain fail-closed when backend flags are unknown
+  ---
+  duration_ms: 0.669536
+  type: 'test'
+  ...
+# Subtest: service and counter guidance no longer points to removed Services relationship tabs
+ok 85 - service and counter guidance no longer points to removed Services relationship tabs
+  ---
+  duration_ms: 0.789086
+  type: 'test'
+  ...
+# Subtest: owner: no branch -> create branch
+ok 86 - owner: no branch -> create branch
+  ---
+  duration_ms: 1.299913
+  type: 'test'
+  ...
+# Subtest: manager: no branch -> request branch access
+ok 87 - manager: no branch -> request branch access
+  ---
+  duration_ms: 0.170307
+  type: 'test'
+  ...
+# Subtest: staff: no branch -> request branch access
+ok 88 - staff: no branch -> request branch access
+  ---
+  duration_ms: 0.187061
+  type: 'test'
+  ...
+# Subtest: owner: no service -> create service
+ok 89 - owner: no service -> create service
+  ---
+  duration_ms: 0.120563
+  type: 'test'
+  ...
+# Subtest: owner: inactive service -> create service
+ok 90 - owner: inactive service -> create service
+  ---
+  duration_ms: 0.088364
+  type: 'test'
+  ...
+# Subtest: owner: no branch offering -> configure offering
+ok 91 - owner: no branch offering -> configure offering
+  ---
+  duration_ms: 0.073524
+  type: 'test'
+  ...
+# Subtest: owner: no counter -> create counter
+ok 92 - owner: no counter -> create counter
+  ---
+  duration_ms: 0.170903
+  type: 'test'
+  ...
+# Subtest: owner: inactive counter -> activate
+ok 93 - owner: inactive counter -> activate
+  ---
+  duration_ms: 0.103788
+  type: 'test'
+  ...
+# Subtest: owner: unmapped counter -> configure eligibility
+ok 94 - owner: unmapped counter -> configure eligibility
+  ---
+  duration_ms: 0.297477
+  type: 'test'
+  ...
+# Subtest: owner: inactive mapping -> configure eligibility
+ok 95 - owner: inactive mapping -> configure eligibility
+  ---
+  duration_ms: 0.515628
+  type: 'test'
+  ...
+# Subtest: owner: mapped but closed counter -> open counter
+ok 96 - owner: mapped but closed counter -> open counter
+  ---
+  duration_ms: 0.199698
+  type: 'test'
+  ...
+# Subtest: owner: mapped and open counter -> ready
+ok 97 - owner: mapped and open counter -> ready
+  ---
+  duration_ms: 0.07417
+  type: 'test'
+  ...
+# Subtest: staff: no counter -> wait for configuration
+ok 98 - staff: no counter -> wait for configuration
+  ---
+  duration_ms: 0.105861
+  type: 'test'
+  ...
+# Subtest: staff: counter closed -> open
+ok 99 - staff: counter closed -> open
+  ---
+  duration_ms: 0.045848
+  type: 'test'
+  ...
+# Subtest: staff: open counter -> live queue
+ok 100 - staff: open counter -> live queue
+  ---
+  duration_ms: 0.039706
+  type: 'test'
+  ...
+# Subtest: owner: opening an unmapped counter does NOT count as ready
+ok 101 - owner: opening an unmapped counter does NOT count as ready
+  ---
+  duration_ms: 0.122481
+  type: 'test'
+  ...
+# Subtest: service guidance: search with no results suggests clearing search
+ok 102 - service guidance: search with no results suggests clearing search
+  ---
+  duration_ms: 0.15557
+  type: 'test'
+  ...
+# Subtest: service guidance: offerings require a branch first
+ok 103 - service guidance: offerings require a branch first
+  ---
+  duration_ms: 0.110229
+  type: 'test'
+  ...
+# Subtest: service guidance: offerings require an active service
+ok 104 - service guidance: offerings require an active service
+  ---
+  duration_ms: 1.055201
+  type: 'test'
+  ...
+# Subtest: service guidance: mappings require a counter first
+ok 105 - service guidance: mappings require a counter first
+  ---
+  duration_ms: 0.119048
+  type: 'test'
+  ...
+# Subtest: All four private route layouts exist
+ok 106 - All four private route layouts exist
+  ---
+  duration_ms: 1.740645
+  type: 'test'
+  ...
+# Subtest: Root layout uses Next.js font optimization
+ok 107 - Root layout uses Next.js font optimization
+  ---
+  duration_ms: 1.514173
+  type: 'test'
+  ...
+# Subtest: QR component uses Next.js Image
+ok 108 - QR component uses Next.js Image
+  ---
+  duration_ms: 0.35981
+  type: 'test'
+  ...
+# Subtest: Services page supports branch offerings
+ok 109 - Services page supports branch offerings
+  ---
+  duration_ms: 0.310192
+  type: 'test'
+  ...
+# Subtest: Services page supports counter mappings
+ok 110 - Services page supports counter mappings
+  ---
+  duration_ms: 0.93189
+  type: 'test'
+  ...
+# Subtest: Counters page supports staff-aware behavior
+ok 111 - Counters page supports staff-aware behavior
+  ---
+  duration_ms: 0.292778
+  type: 'test'
+  ...
+# Subtest: Live queue retains counter operations
+ok 112 - Live queue retains counter operations
+  ---
+  duration_ms: 0.543578
+  type: 'test'
+  ...
+# Subtest: Staff management page still exists
+ok 113 - Staff management page still exists
+  ---
+  duration_ms: 0.222342
+  type: 'test'
+  ...
+# Subtest: Reports page remains available
+ok 114 - Reports page remains available
+  ---
+  duration_ms: 0.66454
+  type: 'test'
+  ...
+# Subtest: shared bulk dropdown exposes loaded-matching selection and keeps operations explicit
+ok 115 - shared bulk dropdown exposes loaded-matching selection and keeps operations explicit
+  ---
+  duration_ms: 1.154323
+  type: 'test'
+  ...
+# Subtest: shared tables reflow without clipping and numeric cells stay centered
+ok 116 - shared tables reflow without clipping and numeric cells stay centered
+  ---
+  duration_ms: 2.189695
+  type: 'test'
+  ...
+# Subtest: shared errors and native validation feed one deduplicated notification host
+ok 117 - shared errors and native validation feed one deduplicated notification host
+  ---
+  duration_ms: 0.488464
+  type: 'test'
+  ...
+# Subtest: live customer offers multiple selection but never posts an unsupported multiple-service payload
+ok 118 - live customer offers multiple selection but never posts an unsupported multiple-service payload
+  ---
+  duration_ms: 0.314131
+  type: 'test'
+  ...
+# Subtest: real QR join offers both staff modes without inventing a public staff contract
+ok 119 - real QR join offers both staff modes without inventing a public staff contract
+  ---
+  duration_ms: 0.440439
+  type: 'test'
+  ...
+# Subtest: preferred mode blocks the actual join function; automatic mode preserves the original request
+ok 120 - preferred mode blocks the actual join function; automatic mode preserves the original request
+  ---
+  duration_ms: 1.50945
+  type: 'test'
+  ...
+1..120
+# tests 120
+# suites 0
+# pass 120
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6311.051605

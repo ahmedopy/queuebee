@@ -1,0 +1,555 @@
+.toolbar,
+.actions,
+.selection,
+.detailHeader,
+.pickerHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.toolbar,
+.selection,
+.detailHeader,
+.pickerHeader {
+  justify-content: space-between;
+}
+
+.toolbar {
+  margin-bottom: 10px;
+}
+
+.actions {
+  min-width: 0;
+}
+
+.actions select {
+  width: auto;
+  min-height: 34px;
+  max-width: 100%;
+}
+
+.selection {
+  color: var(--ink-2);
+  font-size: 13px;
+  margin: 5px 0 8px;
+}
+
+.selectedRow {
+  background: var(--teal-light);
+}
+
+.selectionCell {
+  width: 36px;
+}
+
+.detailLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.detailLink:hover {
+  color: var(--teal);
+  text-decoration: underline;
+}
+
+.detailLink:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+.detailHeader {
+  margin-bottom: 10px;
+}
+
+.detailHeader h2,
+.pickerHeader h3 {
+  margin: 0;
+}
+
+.detailHeader h2 {
+  font-size: 18px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.stack {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.picker {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pickerHeader h3 {
+  font-size: 14px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.choice span {
+  flex: 1;
+}
+
+.previewLabel {
+  font-size: 12px;
+  color: var(--ink-2);
+  padding: 3px 7px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.muted {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  padding: 9px 12px;
+  background: var(--teal-light);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.badge {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--teal-light);
+  color: var(--teal-dark);
+  font-size: 12px;
+}
+
+@media (max-width: 780px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice {
+    min-height: 44px;
+  }
+
+  .actions > :global(.btn),
+  .actions select {
+    min-height: 44px;
+  }
+}
+
+.actions select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.relationshipSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.relationshipSummary strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+@media (max-width: 1100px) {
+  .relationshipSummary {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* Unified Services workspace — scoped to this route and its contextual branch view. */
+.workspaceToolbar,
+.toolbarControls,
+.listToolbar,
+.detailHeader,
+.branchRelationshipHeader,
+.relationshipActions,
+.branchIdentity,
+.sectionHeading,
+.eligibilitySummary,
+.counterEligibilityRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspaceToolbar,
+.listToolbar,
+.detailHeader,
+.branchRelationshipHeader,
+.eligibilitySummary {
+  justify-content: space-between;
+}
+
+.workspaceToolbar {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.toolbarControls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.toolbarControls > :global(.search-field) {
+  min-width: 190px;
+}
+
+.listToolbar {
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 2px 0 10px;
+}
+
+.toolbarHint {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.serviceDetail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.serviceOverview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.serviceOverview > div,
+.stageSummary > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.serviceOverview span,
+.stageSummary span {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.serviceOverview strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.stageSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f9fbfa;
+}
+
+.stageSummary > div {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.stage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  background: #f7f9f8;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.stage_saved {
+  color: #147e66;
+  background: #eaf6f1;
+  border-color: #d2e9df;
+}
+
+.stage_pending {
+  color: #8b6b25;
+  background: #fff8e8;
+  border-color: #f0e3bd;
+}
+
+.stage_failed {
+  color: #a43f3f;
+  background: #fff0ef;
+  border-color: #f0d4d1;
+}
+
+.stage_paused {
+  color: #65716f;
+  background: #f1f3f2;
+  border-color: #e1e6e4;
+}
+
+.detailSection {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sectionHeading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.sectionHeading p {
+  margin: 3px 0 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.branchRows {
+  display: grid;
+  gap: 8px;
+}
+
+.branchRelationship {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  padding: 10px 11px;
+}
+
+.branchRelationshipHeader {
+  flex-wrap: wrap;
+}
+
+.branchIdentity {
+  flex-wrap: wrap;
+  min-width: 150px;
+}
+
+.branchIdentity strong,
+.eligibilitySummary strong,
+.counterEligibilityRow strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.relationshipActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.prefix {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.prefix strong {
+  color: var(--ink);
+  font-family: var(--font-manrope), sans-serif;
+  letter-spacing: .04em;
+}
+
+.relationshipError {
+  color: #a43f3f;
+  font-size: 11px;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.counterEligibility {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 8px;
+}
+
+.eligibilitySummary {
+  flex-wrap: wrap;
+}
+
+.eligibilitySummary > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+
+.eligibilitySummary > div:first-child span,
+.counterEligibilityRow span {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.counterEligibilityList {
+  display: grid;
+  gap: 0;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.counterEligibilityRow {
+  min-height: 40px;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.counterEligibilityRow:last-child {
+  border-bottom: 0;
+}
+
+.counterEligibilityRow > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.advancedSection {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: #fff;
+}
+
+.advancedSection summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.advancedSection > :global(div) {
+  margin-top: 10px;
+}
+
+.bulkPreview {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.bulkPreview > div:not(:last-child) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.bulkPreview > div span {
+  color: var(--ink-2);
+}
+
+.bulkPreview > div strong {
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .toolbarControls {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .serviceOverview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbarControls > :global(.search-field),
+  .toolbarControls > :global(.filter-select),
+  .toolbarControls > :global(.btn) {
+    width: 100%;
+    max-width: none;
+  }
+
+  .serviceOverview,
+  .stageSummary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stageSummary > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .branchRelationshipHeader,
+  .eligibilitySummary {
+    align-items: flex-start;
+  }
+
+  .relationshipActions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .counterEligibilityRow {
+    min-height: 44px;
+  }
+}

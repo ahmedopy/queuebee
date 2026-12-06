@@ -1,0 +1,18 @@
+{
+  "environment": "Local Django and Next.js browser-test development servers",
+  "mobile_network": {
+    "latency_ms": 150,
+    "download_mbps": 1.6,
+    "upload_kbps": 750
+  },
+  "completed_stages": [
+    "UX-01"
+  ],
+  "metrics": [],
+  "summary": {},
+  "performance_issues": [],
+  "ux_issues": [],
+  "page_errors": [],
+  "console_errors": [],
+  "network_errors": []
+}

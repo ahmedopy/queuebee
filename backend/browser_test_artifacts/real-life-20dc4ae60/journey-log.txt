@@ -1,0 +1,15 @@
+2026-11-24T15:48:33 
+[START] RLAT-01: Owner registration
+2026-11-24T15:48:44 [PASS] RLAT-01
+2026-11-24T15:48:44 
+[START] RLAT-02: Owner configures business
+2026-11-24T15:48:51 [PASS] RLAT-02
+2026-11-24T15:48:51 
+[START] RLAT-03: Owner provisions manager and staff
+2026-11-24T15:48:59 [PASS] RLAT-03
+2026-11-24T15:48:59 
+[START] RLAT-04: Team first login and password changes
+2026-11-24T15:49:36 [FAIL] RLAT-04: Page.wait_for_url: Timeout 30000ms exceeded.
+=========================== logs ===========================
+waiting for navigation until "load"
+============================================================

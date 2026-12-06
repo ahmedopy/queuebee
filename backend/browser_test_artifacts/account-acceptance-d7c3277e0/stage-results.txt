@@ -1,0 +1,7 @@
+AM-01: PASS - Owner login and account modal
+AM-02: PASS - Name update survives page reload
+AM-03: PASS - Avatar upload and browser rendering
+AM-04: PASS - Avatar replacement and storage cleanup
+AM-05: PASS - Avatar removal and initials fallback
+AM-06: PASS - Invalid image and duplicate email rejected
+AM-07: PASS - Email update and new-email login

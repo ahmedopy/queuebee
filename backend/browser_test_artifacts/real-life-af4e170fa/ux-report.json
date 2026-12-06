@@ -1,0 +1,317 @@
+{
+  "environment": "Local Django and Next.js browser-test development servers",
+  "mobile_network": {
+    "latency_ms": 150,
+    "download_mbps": 1.6,
+    "upload_kbps": 750
+  },
+  "completed_stages": [
+    "UX-01",
+    "UX-02",
+    "UX-03",
+    "UX-04",
+    "UX-05",
+    "UX-06",
+    "UX-07",
+    "UX-08"
+  ],
+  "metrics": [
+    {
+      "metric": "staff_login",
+      "actor": "STAFF",
+      "seconds": 1.53,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    {
+      "metric": "queue_page",
+      "actor": "STAFF",
+      "seconds": 0.618,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_A",
+      "seconds": 12.585,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    {
+      "metric": "join_queue",
+      "actor": "CUSTOMER_A",
+      "seconds": 1.996,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_B",
+      "seconds": 12.72,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    {
+      "metric": "join_queue",
+      "actor": "CUSTOMER_B",
+      "seconds": 1.966,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_C",
+      "seconds": 12.579,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    {
+      "metric": "join_queue",
+      "actor": "CUSTOMER_C",
+      "seconds": 1.969,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    {
+      "metric": "call_next",
+      "actor": "CUSTOMER_A",
+      "seconds": 0.337,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_called",
+      "actor": "CUSTOMER_A",
+      "seconds": 2.246,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "start_service",
+      "actor": "CUSTOMER_A",
+      "seconds": 0.278,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_serving",
+      "actor": "CUSTOMER_A",
+      "seconds": 7.796,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "complete_service",
+      "actor": "CUSTOMER_A",
+      "seconds": 0.261,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_completed",
+      "actor": "CUSTOMER_A",
+      "seconds": 8.284,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "call_next",
+      "actor": "CUSTOMER_B",
+      "seconds": 0.287,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_called",
+      "actor": "CUSTOMER_B",
+      "seconds": 6.783,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "start_service",
+      "actor": "CUSTOMER_B",
+      "seconds": 0.275,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_serving",
+      "actor": "CUSTOMER_B",
+      "seconds": 7.823,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "complete_service",
+      "actor": "CUSTOMER_B",
+      "seconds": 0.259,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_completed",
+      "actor": "CUSTOMER_B",
+      "seconds": 8.328,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "call_next",
+      "actor": "CUSTOMER_C",
+      "seconds": 0.264,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_called",
+      "actor": "CUSTOMER_C",
+      "seconds": 6.8,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "start_service",
+      "actor": "CUSTOMER_C",
+      "seconds": 0.276,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_serving",
+      "actor": "CUSTOMER_C",
+      "seconds": 7.801,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    {
+      "metric": "complete_service",
+      "actor": "CUSTOMER_C",
+      "seconds": 0.245,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    {
+      "metric": "customer_completed",
+      "actor": "CUSTOMER_C",
+      "seconds": 7.765,
+      "budget_seconds": 12,
+      "passed": true
+    }
+  ],
+  "summary": {
+    "staff_login": {
+      "samples": 1,
+      "min_seconds": 1.53,
+      "median_seconds": 1.53,
+      "max_seconds": 1.53,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    "queue_page": {
+      "samples": 1,
+      "min_seconds": 0.618,
+      "median_seconds": 0.618,
+      "max_seconds": 0.618,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    "mobile_qr_page": {
+      "samples": 3,
+      "min_seconds": 12.579,
+      "median_seconds": 12.585,
+      "max_seconds": 12.72,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    "join_queue": {
+      "samples": 3,
+      "min_seconds": 1.966,
+      "median_seconds": 1.969,
+      "max_seconds": 1.996,
+      "budget_seconds": 5,
+      "passed": true
+    },
+    "call_next": {
+      "samples": 3,
+      "min_seconds": 0.264,
+      "median_seconds": 0.287,
+      "max_seconds": 0.337,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    "start_service": {
+      "samples": 3,
+      "min_seconds": 0.275,
+      "median_seconds": 0.276,
+      "max_seconds": 0.278,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    "complete_service": {
+      "samples": 3,
+      "min_seconds": 0.245,
+      "median_seconds": 0.259,
+      "max_seconds": 0.261,
+      "budget_seconds": 3,
+      "passed": true
+    },
+    "customer_called": {
+      "samples": 3,
+      "min_seconds": 2.246,
+      "median_seconds": 6.783,
+      "max_seconds": 6.8,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    "customer_serving": {
+      "samples": 3,
+      "min_seconds": 7.796,
+      "median_seconds": 7.801,
+      "max_seconds": 7.823,
+      "budget_seconds": 12,
+      "passed": true
+    },
+    "customer_completed": {
+      "samples": 3,
+      "min_seconds": 7.765,
+      "median_seconds": 8.284,
+      "max_seconds": 8.328,
+      "budget_seconds": 12,
+      "passed": true
+    }
+  },
+  "performance_issues": [
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_A",
+      "seconds": 12.585,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_B",
+      "seconds": 12.72,
+      "budget_seconds": 5,
+      "passed": false
+    },
+    {
+      "metric": "mobile_qr_page",
+      "actor": "CUSTOMER_C",
+      "seconds": 12.579,
+      "budget_seconds": 5,
+      "passed": false
+    }
+  ],
+  "ux_issues": [
+    {
+      "actor": "STAFF",
+      "issue": "Counter guidance links to restricted Services page",
+      "href": "/app/services?tab=services"
+    }
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "network_errors": []
+}

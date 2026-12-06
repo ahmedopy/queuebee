@@ -1,0 +1,318 @@
+.workspace {
+  min-width: 0;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.toolbar,
+.selectionBar,
+.actions,
+.detailHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toolbar {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* Keep paired modal actions on the same vertical line. The global modal
+   spacing rule adds top margin to preview-close buttons; cancel it only
+   inside this action row so both buttons share the same flex alignment. */
+:global(.modal-content) .actions :global(.preview-close) {
+  margin-block-start: 0;
+  align-self: center;
+}
+
+.toolbar select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.selectionBar {
+  padding: 6px 8px;
+  background: var(--teal-light);
+  border-radius: 7px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.selectionBar > span {
+  margin-right: auto;
+}
+
+.operationalGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.operationalGrid > * {
+  min-width: 0;
+}
+
+.counterArea :global(.queue-counters) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
+.counterArea :global(.counter-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.counterArea :global(.counter-top) {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+.counterArea :global(.counter-card-center) {
+  min-height: 0;
+  align-items: flex-start;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 0;
+}
+
+.counterArea :global(.counter-card-center) span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.counterArea :global(.counter-card-actions) {
+  justify-content: flex-end;
+}
+
+.counterArea :global(.counter-card-actions > .btn) {
+  flex: 0 1 auto;
+}
+
+.focused :global(.counter-card) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.focused :global(.counter-card-center) {
+  align-items: center;
+  text-align: center;
+  padding: 12px 0;
+}
+
+.focused :global(.counter-card-center) strong {
+  font-size: 34px;
+}
+
+.focused :global(.counter-card-actions) {
+  justify-content: center;
+}
+
+.ticketArea :global(.queue-columns) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ticketArea :global(.queue-column) {
+  padding: 8px;
+}
+
+.ticketArea :global(.ticket-card) {
+  margin: 6px 0 0;
+}
+
+.ticketArea :global(.table-scroll) {
+  margin: 0;
+}
+
+.ticketArea :global(.data-table) {
+  min-width: 0;
+}
+
+.ticketArea :global(.data-table) td {
+  vertical-align: middle;
+}
+
+.tokenButton {
+  border: 0;
+  background: transparent;
+  color: var(--teal-dark);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  text-align: left;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.tokenButton:hover {
+  text-decoration: underline;
+}
+
+.tokenButton:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.meta {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin: 5px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.detailHeading {
+  margin-bottom: 10px;
+}
+
+.detailHeading h2 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+}
+
+.detailRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.detailRow > :last-child {
+  text-align: right;
+  min-width: 0;
+}
+
+.detailRow:last-child {
+  border-bottom: 0;
+}
+
+.previewTag {
+  display: inline-block;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  padding: 3px 7px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 1150px) {
+  .operationalGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .counterArea:not(.focused) :global(.queue-counters) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .detailGrid,
+  .counterArea:not(.focused) :global(.queue-counters) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .counterArea :global(.counter-card) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toolbar :global(.btn),
+  .toolbar select,
+  .actions :global(.btn),
+  .selectionBar :global(.btn),
+  .tokenButton {
+    min-height: 44px;
+  }
+}
+
+.counterArea :global(.counter-card-actions > .button-row) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.counterArea :global(.counter-card-center) .tokenButton {
+  font-size: inherit;
+}
+
+.selectionBar label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+@media (max-width: 780px) {
+  .counterArea :global(.counter-card-actions .btn),
+  .ticketArea :global(.button-row .btn) {
+    min-height: 44px;
+  }
+}
+
+.toolbar > :global(.filter-select) {
+  width: auto;
+  min-width: 0;
+  min-height: 34px;
+  flex: 1 1 105px;
+  padding: 5px 9px;
+}
+
+.focusControl {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.counterArea:not(.focused) :global(.counter-top) {
+  grid-column: 1;
+  flex-wrap: wrap;
+}
+
+.counterArea:not(.focused) :global(.counter-card-actions) {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+
+.counterArea:not(.focused) :global(.counter-card-actions > .button-row) {
+  justify-content: flex-start;
+}
+
+@media (max-width: 780px) {
+  .toolbar > :global(.filter-select),
+  .focusControl :global(.filter-select) {
+    min-height: 44px;
+  }
+}
+
+.counterArea:not(.focused) :global(.counter-card-actions > .button-row) {
+  display: contents;
+}

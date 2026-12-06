@@ -1,0 +1,260 @@
+{
+  "business_slug": "real-life-7f62b851a",
+  "completed_stages": [
+    "RLAT-01",
+    "RLAT-02",
+    "RLAT-03",
+    "RLAT-04",
+    "RLAT-05",
+    "RLAT-06",
+    "RLAT-07",
+    "RLAT-08",
+    "RLAT-09",
+    "RLAT-10",
+    "RLAT-11"
+  ],
+  "last_stage": "RLAT-12",
+  "api_errors": [
+    {
+      "actor": "N3",
+      "stage": "RLAT-08",
+      "method": "POST",
+      "path": "/api/v1/public/real-life-7f62b851a/north/join/",
+      "status": 409
+    },
+    {
+      "actor": "S2",
+      "stage": "RLAT-10",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f1cd302c-99ec-4ea6-b9ed-1d44dab3d4a8/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-10",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "N3",
+      "stage": "RLAT-10",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/676ce919-07f4-460a-a09c-df6697b49233/",
+      "status": 429
+    },
+    {
+      "actor": "FOREIGN_TRACKER",
+      "stage": "RLAT-10",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-10",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "TV_DISPLAY",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/real-life-7f62b851a/south/display/",
+      "status": 429
+    },
+    {
+      "actor": "N5",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/real-life-7f62b851a/north/services/",
+      "status": 429
+    },
+    {
+      "actor": "S1",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/9e2d2be1-601e-4549-a9b9-333d355fe5e6/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "N3",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/676ce919-07f4-460a-a09c-df6697b49233/",
+      "status": 429
+    },
+    {
+      "actor": "N1",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/3b36a792-91ed-44e4-b2b3-5d3062983e1c/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/tickets/f9ddd053-0772-4d32-95a5-7258f20a95ec/",
+      "status": 429
+    },
+    {
+      "actor": "TV_DISPLAY",
+      "stage": "RLAT-12",
+      "method": "GET",
+      "path": "/api/v1/public/real-life-7f62b851a/south/display/",
+      "status": 429
+    }
+  ],
+  "console_errors": [
+    {
+      "actor": "OWNER",
+      "stage": "RLAT-01",
+      "message": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "actor": "N3",
+      "stage": "RLAT-08",
+      "message": "Failed to load resource: the server responded with a status of 409 (Conflict)"
+    },
+    {
+      "actor": "S2",
+      "stage": "RLAT-10",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-10",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N3",
+      "stage": "RLAT-10",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "FOREIGN_TRACKER",
+      "stage": "RLAT-10",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-10",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "TV_DISPLAY",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N5",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "S1",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N3",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N1",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "N2",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "actor": "TV_DISPLAY",
+      "stage": "RLAT-12",
+      "message": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    }
+  ],
+  "page_errors": [],
+  "log": [
+    "2026-11-24T16:33:19 \n[START] RLAT-01: Owner registration",
+    "2026-11-24T16:33:28 [PASS] RLAT-01",
+    "2026-11-24T16:33:28 \n[START] RLAT-02: Owner configures business",
+    "2026-11-24T16:33:37 [PASS] RLAT-02",
+    "2026-11-24T16:33:37 \n[START] RLAT-03: Owner provisions manager and staff",
+    "2026-11-24T16:33:45 [PASS] RLAT-03",
+    "2026-11-24T16:33:45 \n[START] RLAT-04: Team first login and password changes",
+    "2026-11-24T16:33:47 Authenticating: manager-7f62b851a@queuebee.test",
+    "2026-11-24T16:33:49 Login API status: 200",
+    "2026-11-24T16:33:53 Change password API status: 200",
+    "2026-11-24T16:33:53 Password successfully changed: manager-7f62b851a@queuebee.test",
+    "2026-11-24T16:33:55 Workspace access successful: manager-7f62b851a@queuebee.test",
+    "2026-11-24T16:33:57 Authenticating: staff-north-7f62b851a@queuebee.test",
+    "2026-11-24T16:33:58 Login API status: 200",
+    "2026-11-24T16:34:01 Change password API status: 200",
+    "2026-11-24T16:34:01 Password successfully changed: staff-north-7f62b851a@queuebee.test",
+    "2026-11-24T16:34:01 Workspace access successful: staff-north-7f62b851a@queuebee.test",
+    "2026-11-24T16:34:02 Authenticating: staff-south-7f62b851a@queuebee.test",
+    "2026-11-24T16:34:04 Login API status: 200",
+    "2026-11-24T16:34:06 Change password API status: 200",
+    "2026-11-24T16:34:06 Password successfully changed: staff-south-7f62b851a@queuebee.test",
+    "2026-11-24T16:34:07 Workspace access successful: staff-south-7f62b851a@queuebee.test",
+    "2026-11-24T16:34:07 [PASS] RLAT-04",
+    "2026-11-24T16:34:07 \n[START] RLAT-05: Scoped manager configures South",
+    "2026-11-24T16:34:16 [PASS] RLAT-05",
+    "2026-11-24T16:34:16 \n[START] RLAT-06: Staff opens assigned counters",
+    "2026-11-24T16:34:18 [PASS] RLAT-06",
+    "2026-11-24T16:34:18 \n[START] RLAT-07: QR download and mobile customers",
+    "2026-11-24T16:34:45 [PASS] RLAT-07",
+    "2026-11-24T16:34:45 \n[START] RLAT-08: FIFO and duplicate join protection",
+    "2026-11-24T16:34:50 [PASS] RLAT-08",
+    "2026-11-24T16:34:50 \n[START] RLAT-09: North staff serves first customer",
+    "2026-11-24T16:35:18 [PASS] RLAT-09",
+    "2026-11-24T16:35:18 \n[START] RLAT-10: Customer cancellation and no-show",
+    "2026-11-24T16:35:44 [PASS] RLAT-10",
+    "2026-11-24T16:35:44 \n[START] RLAT-11: Manager, staff and TV live operations",
+    "2026-11-24T16:36:31 [PASS] RLAT-11",
+    "2026-11-24T16:36:31 \n[START] RLAT-12: Owner operations and role restrictions",
+    "2026-11-24T16:37:06 [FAIL] RLAT-12: Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=re.compile(r\"Haircut\", re.IGNORECASE))\n"
+  ]
+}

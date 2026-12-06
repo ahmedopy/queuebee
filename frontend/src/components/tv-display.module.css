@@ -1,0 +1,50 @@
+/* Public TV only. Preserve the original dark-teal and yellow display identity. */
+.screen { background: #103638; min-height: 100dvh; padding: clamp(18px, 3vw, 48px); color: white; }
+.screen::before { display: none; }
+.screen :global(.display-header) { padding-bottom: 12px; margin-bottom: 18px; border-bottom: 0; }
+.screen :global(.display-header .brand) { font-size: clamp(21px, 2.1vw, 30px); }
+.screen :global(.display-header .brand-accent) { color: #8dd4c1; }
+.screen :global(.display-header .brand small) { color: #b1d2cb; }
+.screen :global(.display-main-title) { margin-bottom: 14px; }
+.screen :global(.display-live) { background: #275656; padding: 6px 9px; border-radius: 7px; color: #e0f4ed; letter-spacing: 0; }
+.screen :global(.display-grid) { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+.screen :global(.display-serving-card) { background: #1a4749; border-color: #356168; min-height: 0; padding: clamp(16px, 2vw, 28px); gap: 8px; }
+.screen :global(.display-serving-card > span) { font-size: clamp(14px, 1.4vw, 20px); font-weight: 600; letter-spacing: 0; }
+.screen :global(.display-serving-card > strong) { font-size: clamp(46px, 6.5vw, 112px); line-height: 1.1; overflow-wrap: anywhere; }
+.screen :global(.display-serving-card > small) { font-size: clamp(18px, 2vw, 30px); color: white; font-weight: 700; }
+.screen :global(.display-queue-lists) { margin-top: 24px; padding-top: 0; border: 0; }
+.screen :global(.display-queue-lists h2) { font-size: clamp(20px, 2vw, 30px); margin: 0 0 12px; }
+.screen :global(.display-next-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 12px; }
+.screen :global(.display-next-card) { background: #1a4749; padding: 15px 20px; }
+.screen :global(.display-next-card strong) { font-size: clamp(15px, 1.4vw, 21px); color: #b5d1cc; margin: 0 0 7px; }
+.screen :global(.display-next-tokens) { gap: 12px; }
+.screen :global(.display-next-tokens span) { padding: 0; background: transparent; font-family: var(--font-manrope), sans-serif; font-size: clamp(20px, 2vw, 30px); }
+.screen :global(.display-footer) { font-size: 14px; color: #b5d1cc; margin-top: 16px; flex-wrap: wrap; }
+.screen :global(.display-error) { margin: 8px 0 15px; color: #ffd6c2; text-align: left; }
+.stale { background: #6b5127 !important; color: #fff4dc !important; }
+.stale i { background: #ffca58 !important; box-shadow: none !important; }
+.footerControls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.footerControls button, .demoControls button { min-height: 38px; }
+.soundNote { font-size: 12px; max-width: 280px; color: #b5d1cc; }
+.demoControls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border: 1px solid #4d7676; border-radius: 10px; margin: 12px 0; }
+.demoControls strong { color: #ffca58; }
+.demoControls :global(.btn-outline) { color: #173438; background: white; }
+@media (max-width: 540px) {
+  .screen :global(.display-name strong) { font-size: 17px; }
+  .screen :global(.display-header) { gap: 8px; }
+  .screen :global(.display-main-title) { flex-wrap: wrap; }
+  .screen :global(.display-header .brand) { font-size: 20px; }
+  .screen :global(.display-next-card) { padding: 12px; }
+}
+
+@media (max-height: 600px) and (min-width: 781px) {
+  .screen { padding: 18px 3vw; }
+  .screen :global(.display-header) { padding-bottom: 4px; margin-bottom: 10px; }
+  .screen :global(.display-main-title) { margin-bottom: 10px; }
+  .screen :global(.display-serving-card) { padding: 14px 20px; gap: 4px; }
+  .screen :global(.display-serving-card > strong) { font-size: clamp(48px, 6vw, 88px); }
+  .screen :global(.display-serving-card > small) { font-size: 23px; }
+  .screen :global(.display-queue-lists) { margin-top: 14px; }
+  .screen :global(.display-next-card) { padding: 10px 16px; }
+  .screen :global(.display-footer) { margin-top: 12px; }
+}
