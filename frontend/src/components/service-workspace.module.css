@@ -228,7 +228,18 @@
 
 .workspaceToolbar {
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+:global(.app-content) .workspaceToolbar > :global(.record-toolbar) {
+  flex-basis: 540px;
+}
+
+@media (max-width: 540px) {
+  :global(.app-content) .workspaceToolbar > :global(.record-toolbar) {
+    flex-basis: 100%;
+  }
 }
 
 .toolbarControls {

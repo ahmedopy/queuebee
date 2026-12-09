@@ -5,12 +5,14 @@ export const ACTIVE_QUEUE_STATES = ['WAITING', 'CALLED', 'SERVING'];
 const PREVIEW_ACTIONS = {
   WAITING: ['transfer', 'hold', 'cancel', 'specific-call'],
   CALLED: ['recall', 'return', 'cancel'],
+  HOLD: ['resume', 'cancel'],
   SERVING: ['handover', 'terminate'],
 };
 
 export const PREVIEW_LABELS = {
   transfer: 'Transfer waiting tickets',
   hold: 'Hold waiting tickets',
+  resume: 'Resume held ticket',
   cancel: 'Cancel tickets',
   'specific-call': 'Call specific ticket',
   recall: 'Recall ticket',

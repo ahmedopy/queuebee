@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
@@ -30,7 +30,7 @@ import {
   PageHeading,
   Panel,
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
 import { slugify } from '@/lib/format.mjs';
 
 const BranchReadiness = dynamic(() => import('@/components/branch-readiness'));
@@ -50,6 +50,10 @@ export default function Setup() {
 
   const [step, setStep] = useState(business ? 1 : 0);
   const [showChecklist, setShowChecklist] = useState(false);
+  const [checkpoint, setCheckpoint] = useState(null);
+  const [resumeError, setResumeError] = useState(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const [launched, setLaunched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
@@ -78,6 +82,63 @@ export default function Setup() {
   const set = (key, value) => setForm((state) => ({ ...state, [key]: value }));
   const chosenBusiness = made.business || business;
 
+  // Real setup records are recovered from the persisted server checkpoint.
+  // Keep the existing demo flow separate; never copy demo data into a live draft.
+  async function loadRecords(records, businessId) {
+    const paths = { branch: 'branches', service: 'services', offering: 'branch-services', counter: 'counters' };
+    const pairs = await Promise.all(Object.entries(records || {}).filter(([key]) => paths[key]).map(async ([key, id]) =>
+      [key, await api(`/${paths[key]}/${id}/`, { params: { business: businessId } })]));
+    return Object.fromEntries(pairs);
+  }
+
+  useEffect(() => {
+    if (DEMO_MODE || !business?.id || role !== 'OWNER') return;
+    let alive = true;
+    (async () => {
+      try {
+        const saved = await api('/onboarding/draft/', { params: { business: business.id } });
+        const records = await loadRecords(saved.records, business.id);
+        const lifecycle = records.branch ? await api(`/branches/${records.branch.id}/lifecycle/`, { params: { business: business.id } }) : null;
+        if (!alive) return;
+        setMade({ business, branch: null, service: null, offering: null, counter: null, ...records });
+        setForm(old => ({ ...old, ...saved.values }));
+        setStep(saved.step);
+        setCheckpoint({ ...saved, businessId: business.id });
+        setLaunched(lifecycle?.state === 'OPEN');
+        setResumeError(null);
+      } catch (err) {
+        if (alive) setResumeError(err);
+      }
+    })();
+    return () => { alive = false; };
+  }, [business?.id, role, reloadVersion]);
+
+  const checkpointReady = DEMO_MODE || !business || (checkpoint?.businessId === business.id && !resumeError);
+  const draftValues = () => Object.fromEntries(Object.entries(form).map(([key, value]) => [key, String(value ?? '')]));
+  async function saveDraft() {
+    if (!checkpointReady || !business?.id || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const saved = await api('/onboarding/draft/', { method: 'PATCH', params: { business: business.id },
+        data: { revision: checkpoint.revision, step, values: draftValues() } });
+      setCheckpoint({ ...saved, businessId: business.id });
+      setMessage('Setup saved. You can leave and return later.');
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  }
+
+  async function launchBranch() {
+    if (busy || !made.branch?.id || !business?.id) return;
+    setBusy(true); setError(null);
+    try {
+      const path = `/branches/${made.branch.id}/lifecycle/`;
+      const params = { business: business.id };
+      const current = await api(path, { params });
+      if (current.state !== 'OPEN') await api(path, { method: 'PATCH', params, data: { revision: current.revision, state: 'OPEN' } });
+      setLaunched(true);
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  }
+
+
   const post = async (path, data) =>
     api(path, {
       method: 'POST',
@@ -92,6 +153,19 @@ export default function Setup() {
 
     try {
       let updated = { ...made };
+      if (!DEMO_MODE && step > 0) {
+        if (!checkpointReady || !business?.id) throw new Error('Reload the saved setup before continuing.');
+        const saved = await api('/onboarding/advance/', { method: 'POST', params: { business: business.id },
+          data: { revision: checkpoint.revision, step, values: draftValues() } });
+        // Advance committed even if reading the newly created records fails.
+        setCheckpoint(null);
+        const records = await loadRecords(saved.records, business.id);
+        setMade({ business, branch: null, service: null, offering: null, counter: null, ...records });
+        setStep(saved.step);
+        setCheckpoint({ ...saved, businessId: business.id });
+        setMessage('');
+        return;
+      }
 
       if (step === 0) {
         if (!form.plan_code) {
@@ -206,7 +280,7 @@ export default function Setup() {
     'Offer this service at your branch',
     'Set up a service counter',
     'Connect the counter',
-    'Ready to welcome customers!',
+    'Review and launch your branch',
   ];
 
   const pageDescriptions = [
@@ -272,6 +346,10 @@ export default function Setup() {
             <h2>{pageTitles[step]}</h2>
             <p>{pageDescriptions[step]}</p>
             <ErrorNotice error={error} />
+            <ErrorNotice error={resumeError} />
+            {!DEMO_MODE && business && !checkpointReady && <Notice>Loading saved setup. <Button size="sm" variant="outline" onClick={() => setReloadVersion(v => v + 1)}>Reload setup</Button></Notice>}
+            {!DEMO_MODE && checkpointReady && business && step > 0 && step < 6 && <Button size="sm" variant="outline" disabled={busy} onClick={saveDraft}>Save and finish later</Button>}
+            {message && <p role="status">{message}</p>}
 
             {
               step < 6
@@ -477,18 +555,18 @@ export default function Setup() {
                         </div>
 
                         <Notice tone="success">
-                          The final step creates the eligible-service mapping and opens the counter.
+                          {DEMO_MODE ? "The final step creates the eligible-service mapping and opens the counter." : "The final step saves eligibility. Launch the branch explicitly after readiness checks."}
                         </Notice>
                       </>
                     )}
 
                     <div className="form-actions">
-                      <Button type="submit" loading={busy}>
+                      <Button type="submit" loading={busy} disabled={!checkpointReady || busy}>
                         {
                           step === 0
                             ? 'Create business'
                             : step === 5
-                              ? 'Connect and open counter'
+                              ? (DEMO_MODE ? 'Connect and open counter' : 'Connect and review readiness')
                               : 'Save and continue'
                         }
                         {' '}
@@ -500,13 +578,14 @@ export default function Setup() {
                 : (
                   <div className="stack">
                     <div className="success-message">
-                      <CheckCircle2 size={16} /> Your first branch is ready for queue check-ins.
+                      <CheckCircle2 size={16} /> {DEMO_MODE || launched ? "Your branch is open for eligible queue check-ins." : "Configuration saved. Review readiness and launch when ready."}
                     </div>
 
-                    <QRCard
+                    {!DEMO_MODE && !launched && <Button loading={busy} disabled={!checkpointReady || busy} onClick={launchBranch}>Launch branch</Button>}
+                    {(DEMO_MODE || launched) && made.branch && <QRCard
                       name={made.branch?.name || 'branch'}
                       path={`/q/${chosenBusiness?.slug}/${made.branch?.slug}`}
-                    />
+                    />}
 
                     <div className="button-row">
                       <Link

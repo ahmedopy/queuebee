@@ -27,23 +27,13 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { useLive } from '@/hooks/use-live';
-import { api, apiAll } from '@/lib/api';
+import { api, DEMO_MODE } from '@/lib/api';
+import { readCompleteConfiguration } from '@/lib/complete-configuration.mjs';
 import { getAuthorizedBranches } from '@/lib/branch-access';
 import { todayDhaka, timeDisplay } from '@/lib/format.mjs';
 
 const BusinessSettingsPreview = dynamic(() => import('@/components/business-settings-preview'));
-
-async function readCompleteConfiguration(path, business) {
-  const rows = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const result = await api(path, { params: { business, page, page_size: 100 } });
-    if (Array.isArray(result)) return page === 1 && result.length <= 2000 ? result : null;
-    if (!Array.isArray(result?.results)) return null;
-    rows.push(...result.results);
-    if (!result.next) return rows;
-  }
-  return null;
-}
+const BusinessSettingsLive = dynamic(() => import('@/components/business-settings-live'));
 
 export default function Overview() {
   const {
@@ -108,23 +98,23 @@ export default function Overview() {
               access,
             })
             : [],
-          canSeeCounters ? apiAll('/counters/', { business: id }) : [],
+          canSeeCounters ? readCompleteConfiguration(api, '/counters/', { business: id }) : [],
           canSeeQueue
-            ? apiAll('/tickets/', { business: id, local_date: todayDhaka() })
+            ? readCompleteConfiguration(api, '/tickets/', { business: id, local_date: todayDhaka() })
             : [],
           canSeeQueue
-            ? apiAll('/tickets/', { business: id, status: 'SERVING' })
+            ? readCompleteConfiguration(api, '/tickets/', { business: id, status: 'SERVING' })
             : [],
         ]);
 
-      const tickets = [
+      const tickets = Array.isArray(todayTickets) && Array.isArray(servingTickets) ? [
         ...new Map(
           [...todayTickets, ...servingTickets].map((ticket) => [
             String(ticket.id),
             ticket,
           ]),
         ).values(),
-      ];
+      ] : null;
 
       return {
         branches: branches.filter((branch) => canAccessBranch(branch.id)),
@@ -149,10 +139,10 @@ export default function Overview() {
   const configuration = useLive(async () => {
     if (!id || !canSeeBranches) return null;
     const requests = {
-      services: canSeeServices ? readCompleteConfiguration('/services/', id) : null,
-      offerings: canSeeServices ? readCompleteConfiguration('/branch-services/', id) : null,
-      mappings: canSeeServices && canSeeCounters ? readCompleteConfiguration('/counter-services/', id) : null,
-      members: canSeeTeam ? readCompleteConfiguration('/memberships/', id) : null,
+      services: canSeeServices ? readCompleteConfiguration(api, '/services/', { business: id }) : null,
+      offerings: canSeeServices ? readCompleteConfiguration(api, '/branch-services/', { business: id }) : null,
+      mappings: canSeeServices && canSeeCounters ? readCompleteConfiguration(api, '/counter-services/', { business: id }) : null,
+      members: canSeeTeam ? readCompleteConfiguration(api, '/memberships/', { business: id }) : null,
     };
     const results = await Promise.allSettled(Object.values(requests));
     return Object.fromEntries(Object.keys(requests).map((key, index) => [key, results[index].status === 'fulfilled' ? results[index].value : null]));
@@ -177,7 +167,7 @@ export default function Overview() {
       counter.is_active !== false,
   );
   const noCounters =
-    !loading && canSeeCounters && branches.length > 0 && availableCounters.length === 0;
+    !loading && canSeeCounters && Array.isArray(data?.counters) && branches.length > 0 && availableCounters.length === 0;
   const allClosed =
     !loading &&
     canSeeCounters &&
@@ -243,10 +233,11 @@ export default function Overview() {
   });
 
   if (settingsOpen && canOpenSettings) {
+    const SettingsPanel = DEMO_MODE ? BusinessSettingsPreview : BusinessSettingsLive;
     return (
       <>
         <PageHeading title="Business settings" />
-        <BusinessSettingsPreview
+        <SettingsPanel
           key={`${id}:${branchAccessKey}`}
           branches={branches}
           onBack={() => setSettingsOpen(false)}
@@ -273,28 +264,28 @@ export default function Overview() {
       <div className="grid-4 compact-stats-grid">
         <StatCard
           label="Waiting now"
-          value={loading ? '…' : canSeeQueue ? waiting : '—'}
+          value={loading ? '…' : canSeeQueue && Array.isArray(data?.tickets) ? waiting : '—'}
           icon={Clock3}
           tone="yellow"
           note="Tickets ready to be called"
         />
         <StatCard
           label="Called"
-          value={loading ? '…' : canSeeQueue ? called : '—'}
+          value={loading ? '…' : canSeeQueue && Array.isArray(data?.tickets) ? called : '—'}
           icon={TicketCheck}
           tone="purple"
           note="Waiting at a counter"
         />
         <StatCard
           label="Being served"
-          value={loading ? '…' : canSeeQueue ? serving : '—'}
+          value={loading ? '…' : canSeeQueue && Array.isArray(data?.tickets) ? serving : '—'}
           icon={Activity}
           tone="green"
           note="Service in progress"
         />
         <StatCard
           label="Completed today"
-          value={loading ? '…' : canSeeQueue ? completed : '—'}
+          value={loading ? '…' : canSeeQueue && Array.isArray(data?.tickets) ? completed : '—'}
           icon={BarChart3}
           note="Tickets served today"
         />
@@ -321,7 +312,7 @@ export default function Overview() {
             subtitle="Everything your team needs, within reach"
             action={canOpenSettings && (
               <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
-                Business settings · Preview
+                {DEMO_MODE ? "Business settings · Preview" : "Business settings"}
               </Button>
             )}
           >

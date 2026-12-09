@@ -1,1 +1,0 @@
-Initial npm ci was interrupted by the execution timeout; subsequent npm ci --offline failed ENOTCACHED. See npm-ci-offline.txt and xlsx-registry-check.txt.

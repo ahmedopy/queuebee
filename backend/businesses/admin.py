@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Business, Service, Counter, SaaSPlan, Subscription
+from .models import Business, Service, Counter, SaaSPlan, Subscription, PlanFeaturePolicy
 
 
 @admin.register(Business)
@@ -12,3 +12,5 @@ admin.site.register(Service)
 admin.site.register(Counter)
 admin.site.register(SaaSPlan)
 admin.site.register(Subscription)
+
+admin.site.register(PlanFeaturePolicy)

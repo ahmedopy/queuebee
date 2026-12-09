@@ -1,6 +1,8 @@
 
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { ErrorAlert } from '@/components/error-toast';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -32,7 +34,7 @@ import {
   TableWrap,
   Toggle,
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
 import { slugify } from '@/lib/format.mjs';
 import BranchWorkspace from './branch-workspace';
 import { BulkActions, SelectionCheckbox, useBulkSelection } from './bulk-selection';
@@ -41,6 +43,7 @@ import styles from './branch-workspace.module.css';
 import { useLive } from '@/hooks/use-live';
 
 const BranchCreatePreview = dynamic(() => import('./branch-create-preview'));
+const BranchCreateLive = dynamic(() => import('./branch-create-live'));
 
 export default function BranchManagement({ branchId, section }) {
   const { business, branchAccessKey, can } = useWorkspace();
@@ -154,7 +157,7 @@ function Branches({ branchId, section }) {
       };
 
       if (editing === 'new') {
-        await api('/branches/', {
+        await api(!DEMO_MODE && role === 'OWNER' ? '/branches/create-draft/' : '/branches/', {
           method: 'POST',
           params: { business: id },
           data: body,
@@ -249,7 +252,7 @@ function Branches({ branchId, section }) {
         <Panel
           title="Branches"
           action={
-            <div className="button-row">
+            <div className="record-toolbar">
               <SearchField
                 value={search}
                 onChange={(value) => {
@@ -384,7 +387,11 @@ function Branches({ branchId, section }) {
                       </thead>
                       <tbody>
                         {rows.map((row) => (
-                          <tr key={row.id} className={selection.has(row.id) ? styles.selectedRow : undefined}>
+                          <tr
+                            key={row.id}
+                            className={selection.has(row.id) ? styles.selectedRow : undefined}
+                            {...rowActivationProps(canEdit ? () => open(row) : null, `Edit ${row.name}`)}
+                          >
                             {canEdit && (
                               <td className={styles.selectionCell}>
                                 <SelectionCheckbox
@@ -482,12 +489,11 @@ function Branches({ branchId, section }) {
       )}
 
       {canCreateBranch && !branchId && createPreview && !loading && !loadError && (
-        <BranchCreatePreview
-          key={createPreview}
-          mode={createPreview}
-          branches={(data || []).filter((branch) => canAccessBranch(branch.id))}
-          onClose={() => setCreatePreview(null)}
-        />
+        !DEMO_MODE && role === 'OWNER' ?
+          <BranchCreateLive key={createPreview} mode={createPreview} branches={(data || []).filter((branch) => canAccessBranch(branch.id))}
+            onClose={() => setCreatePreview(null)} onApplied={async () => {setCreatePreview(null); await refresh();}} /> :
+          <BranchCreatePreview key={createPreview} mode={createPreview} branches={(data || []).filter((branch) => canAccessBranch(branch.id))}
+            onClose={() => setCreatePreview(null)} />
       )}
 
       {canEdit && !branchId && (

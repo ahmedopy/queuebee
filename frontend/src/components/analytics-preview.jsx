@@ -326,7 +326,10 @@ function DetailedView({ rows, dimension }) {
           {['counter', 'staff', 'branch'].includes(dimension) && <th className="numeric-cell">Utilization</th>}
         </tr></thead>
         <tbody>{groups.map((group) => <tr key={group.name}>
-          <td><details><summary>{group.name}</summary><small>Sample detail: {group.visits} unique visits · {group.stages} completed stages. No live navigation or production records.</small></details></td><td className="numeric-cell">{group.visits}</td>
+          <td><details><summary>{group.name}</summary><small>Sample detail: {group.visits} unique visits · {group.stages} completed stages. No live navigation or production records.</small>
+          <ul>{group.records.map(record => <li key={record.stageId ?? record.id}>
+            {record.visitId ?? record.id} · {record.stageId ?? record.id} · {record.date} · {record.branch} · {record.service} · {record.staff} · {record.status} · Wait {format(record.wait, 'm')} · Duration {format(record.minutes, 'm')}
+          </li>)}</ul></details></td><td className="numeric-cell">{group.visits}</td>
           <td className="numeric-cell">{group.completed}</td><td className="numeric-cell">{group.stages}</td>
           <td className="numeric-cell">{group.waiting}</td><td className="numeric-cell">{group.cancelled}</td>
           <td className="numeric-cell">{group.noShow}</td><td className="numeric-cell">{format(group.wait, 'm')}</td>

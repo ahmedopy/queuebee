@@ -2,7 +2,8 @@
 
 import { useWorkspace } from '@/components/auth-context';
 import { useLive } from '@/hooks/use-live';
-import { api, apiAll } from '@/lib/api';
+import { api } from '@/lib/api';
+import { readCompleteConfiguration } from '@/lib/complete-configuration.mjs';
 import { branchIdsFromMembership } from '@/lib/permissions.mjs';
 import { todayDhaka } from '@/lib/format.mjs';
 
@@ -30,21 +31,21 @@ export function useBranchResources(branchId, section) {
   const counters = allowed && can('counters', 'view') && (overview || section === 'counters');
   const team = allowed && can('team', 'view') && (overview || section === 'team');
   const reports = allowed && Boolean(branchId) && can('reports', 'view') && section === 'reports';
-  const queue = allowed && Boolean(branchId) && can('queue', 'view') && section === 'overview';
+  const queue = allowed && Boolean(branchId) && can('queue', 'view') && ['overview', 'settings'].includes(section);
 
   const result = useLive(async () => {
     const requests = {
-      offerings: services ? apiAll('/branch-services/', { business: businessId }) : null,
-      services: services && (section === 'services' || section === 'overview') ? apiAll('/services/', { business: businessId }) : null,
-      mappings: services && counters && section === 'overview' ? apiAll('/counter-services/', { business: businessId }) : null,
-      counters: counters ? apiAll('/counters/', { business: businessId }) : null,
-      members: team ? apiAll('/memberships/', { business: businessId }) : null,
-      today: queue ? apiAll('/tickets/', {
+      offerings: services ? readCompleteConfiguration(api, '/branch-services/', { business: businessId }) : null,
+      services: services && (section === 'services' || section === 'overview') ? readCompleteConfiguration(api, '/services/', { business: businessId }) : null,
+      mappings: services && counters && section === 'overview' ? readCompleteConfiguration(api, '/counter-services/', { business: businessId }) : null,
+      counters: counters ? readCompleteConfiguration(api, '/counters/', { business: businessId }) : null,
+      members: team ? readCompleteConfiguration(api, '/memberships/', { business: businessId }) : null,
+      today: queue ? readCompleteConfiguration(api, '/tickets/', {
         business: businessId,
         branch: branchId,
         local_date: todayDhaka(),
       }) : null,
-      serving: queue ? apiAll('/tickets/', {
+      serving: queue ? readCompleteConfiguration(api, '/tickets/', {
         business: businessId,
         branch: branchId,
         status: 'SERVING',

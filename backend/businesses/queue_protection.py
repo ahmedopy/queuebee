@@ -4,7 +4,7 @@ eligible counter during configuration changes.
 """
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 
 from businesses.models import Counter, CounterService
 from queues.models import Ticket
@@ -27,7 +27,7 @@ def waiting_tickets(business_id):
 
     return Ticket.objects.filter(
         business_id=business_id,
-        status=Ticket.Status.WAITING,
+        status__in=(Ticket.Status.WAITING, Ticket.Status.HOLD),
     )
 
 
@@ -41,7 +41,7 @@ def eligible_mapping_exists(business_id):
             branch_service_id=OuterRef(
                 "branch_service_id"
             ),
-        )
+        ).exclude(counter__counterprofile__dedicated=True)
     )
 
 
@@ -54,7 +54,7 @@ def serviceable_waiting_offerings(business_id):
     unrelated configuration changes or recovery.
     """
 
-    return set(
+    return ProtectedOfferings(
         waiting_tickets(business_id)
         .filter(
             eligible_mapping_exists(business_id)
@@ -63,8 +63,24 @@ def serviceable_waiting_offerings(business_id):
             "branch_service_id",
             flat=True,
         )
-        .distinct()
+        .distinct(),
+        protected_reservations(business_id),
     )
+
+
+class ProtectedOfferings(set):
+    def __init__(self, offerings, reservations):
+        super().__init__(offerings)
+        self.reservations = reservations
+
+
+def protected_reservations(business_id):
+    from queues.appointments import reservations
+    from django.utils import timezone
+    return set(reservations().filter(appointment__branch__business_id=business_id, ends_at__gt=timezone.now(),
+        shift__counter__is_active=True).filter(Exists(CounterService.objects.filter(
+        counter_id=OuterRef("shift__counter_id"), branch_service_id=OuterRef("offering_id"), is_active=True)))
+        .values_list("pk", flat=True))
 
 
 def ensure_waiting_customers_protected(
@@ -79,6 +95,9 @@ def ensure_waiting_customers_protected(
     transaction rolls the configuration change back.
     """
 
+    before_reservations = getattr(previously_serviceable, "reservations", set())
+    if before_reservations - protected_reservations(business_id):
+        fail("RESERVED_CAPACITY_PROTECTED", "Resolve affected appointment reservations before changing this counter or mapping.")
     if not previously_serviceable:
         return
 

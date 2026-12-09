@@ -1,5 +1,7 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, Trash2 } from 'lucide-react';
@@ -20,13 +22,15 @@ import {
   TableWrap,
   Toggle
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
+import {ResourcesLive} from './operational-live';
 import { getAuthorizedBranches } from '@/lib/branch-access';
 import { canAssignOffering, mappingAvailability } from '@/lib/service-workspace.mjs';
 import { getCounterGuidance } from '@/lib/setup-guidance.mjs';
 import { useLive } from '@/hooks/use-live';
 import { ManagementSelection, useManagementSelection } from './management-selection';
 import { CounterDetails, ResourcesPreview } from './resource-previews';
+import { counterBulkImpact } from '@/lib/queue-simulation.mjs';
 import styles from './service-workspace.module.css';
 
 export default function CountersWorkspace({ branchId = null }) {
@@ -348,11 +352,11 @@ function Counters({ branchId }) {
         <button type="button" className={!resourcesPreview ? 'active' : ''} aria-pressed={!resourcesPreview}
           onClick={() => { setResourcesPreview(false); setDetailId(null); }}>Counters</button>
         {canConfigure && <button type="button" className={resourcesPreview ? 'active' : ''} aria-pressed={resourcesPreview}
-          onClick={() => { setResourcesPreview(true); setDetailId(null); }}>Rooms & equipment · Preview</button>}
+          onClick={() => { setResourcesPreview(true); setDetailId(null); }}>{DEMO_MODE ? "Rooms & equipment · Preview" : "Rooms & equipment"}</button>}
       </div>
     </div>
     <ErrorNotice error={error || loadError} onRetry={refresh} />
-    {resourcesPreview && canConfigure ? <ResourcesPreview branches={visibleBranches} /> : detail ? (
+    {resourcesPreview && canConfigure ? (DEMO_MODE ? <ResourcesPreview branches={visibleBranches} /> : <ResourcesLive branches={visibleBranches}/>) : detail ? (
       <CounterDetails
         key={detail.id}
         counter={detail}
@@ -360,6 +364,7 @@ function Counters({ branchId }) {
         services={eligible(detail)}
         offerings={canSeeServiceConfig ? offerings.filter((offering) => String(offering.branch) === String(detail.branch)).map((offering) => ({
           id: offering.id,
+          service: offering.service,
           branch: offering.branch,
           is_active: offering.is_active,
           token_prefix: offering.token_prefix,
@@ -377,7 +382,7 @@ function Counters({ branchId }) {
       />
     ) : <Panel
       title="Service counters"
-      action={<div className={styles.actions}>
+      action={<div className="record-toolbar">
         <SearchField value={search} onChange={setSearch} placeholder="Search counters…" />
         <select className="filter-select" aria-label="Counter status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All status</option>
@@ -440,18 +445,27 @@ function Counters({ branchId }) {
                     <th>State</th>
                     {canConfigure && <th>Open / close</th>}
                     <th className="bulk-action-cell" data-column-label="Actions">
-                      <ManagementSelection selection={selection} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
+                      <ManagementSelection selection={selection} liveActivation={!DEMO_MODE&&role!=='STAFF'&&canConfigure?{kind:'counters',businessId,onApplied:refresh}:null} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
                 ...(canConfigure ? ['Open selected', 'Close selected', 'Activate selected', 'Deactivate selected'] : []),
                 ...(canConfigure && can('services', 'edit') ? ['Assign services'] : []),
                 ...(canDelete ? ['Archive selected'] : []),
-              ]} label="counters" />
+              ]} label="counters" getActionPreview={(action, ids) => {
+                const impact = counterBulkImpact(counters, mappings, offerings, data?.services, ids, action);
+                return { knownEligible: 0, blocked: impact.rows.filter(row => row.result.startsWith('Blocked')).length,
+                  unknown: impact.rows.filter(row => row.result.startsWith('Unknown')).length + impact.missing,
+                  note: `${impact.rows.filter(row => row.result === 'No change').length} no-op. ${impact.risks.length ? `Combined last-eligible-counter risk: ${impact.risks.join(', ')}.` : 'No confirmed combined mapping risk in available data.'} Occupancy and authorization require backend validation.` };
+              }} />
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {selection.rows.map((counter) => {
                     const names = eligible(counter);
-                    return <tr key={counter.id} className={selection.has(counter.id) ? styles.selectedRow : undefined}>
+                    return <tr
+                      key={counter.id}
+                      className={selection.has(counter.id) ? styles.selectedRow : undefined}
+                      {...rowActivationProps(canConfigure ? () => open(counter) : null, `Edit ${counter.label || `Counter ${counter.number}`}`)}
+                    >
                     {selection.enabled && <td>{selection.checkbox(counter.id, `Select ${counter.label || counter.number}`)}</td>}
                     <td className="cell-main">
                       <button type="button" className={styles.detailLink} onClick={() => setDetailId(String(counter.id))}>

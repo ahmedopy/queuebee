@@ -207,7 +207,7 @@ export function detailedSampleAnalytics(rows, dimension) {
     const countStatus = status => new Set(records.filter(row => row.status === status).map(row => row.visitId ?? row.id)).size;
     const times = sampleOperationalTimes(records);
     return {
-      name, ...stats, visits: new Set(records.map(row => row.visitId ?? row.id)).size,
+      name, ...stats, records, visits: new Set(records.map(row => row.visitId ?? row.id)).size,
       waiting: countStatus('Waiting'),
       cancelled: countStatus('Cancelled'),
       noShow: countStatus('No-show'),

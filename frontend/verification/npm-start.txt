@@ -1,5 +1,0 @@
-
-> queuebee-frontend@1.0.0 start
-> next start --hostname 0.0.0.0
-
-sh: 1: next: not found

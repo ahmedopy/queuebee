@@ -7,6 +7,7 @@ import {
   Activity, ArrowLeft, CheckCheck, Clock3, MonitorPlay, QrCode, Settings2, Users,
 } from 'lucide-react';
 import { useWorkspace } from '@/components/auth-context';
+import { DEMO_MODE } from '@/lib/api';
 import { Button, CopyButton, Panel, StatCard, StatusPill } from '@/components/ui';
 import { useBranchResources } from './branch-resources';
 import { branchEligibilitySnapshot } from '@/lib/service-workspace.mjs';
@@ -18,7 +19,9 @@ const CountersWorkspace = dynamic(() => import('./counters-workspace'));
 const TeamWorkspace = dynamic(() => import('./team-workspace'));
 
 const BranchPolicy = dynamic(() => import('./branch-policy'));
+const BranchPolicyLive = dynamic(() => import('./branch-policy-live'));
 const AppointmentCalendar = dynamic(() => import('./appointment-calendar'));
+const AppointmentLive = dynamic(() => import('./appointment-live'));
 
 // Load the existing live queue only when the contextual queue tab is opened.
 const ContextQueue = dynamic(() => import('@/app/app/queue/page'));
@@ -29,7 +32,7 @@ const SECTIONS = [
   { key: 'counters', label: 'Counters & resources', permission: 'counters' },
   { key: 'team', label: 'Team', permission: 'team' },
   { key: 'queue', label: 'Live queue', permission: 'queue' },
-  { key: 'appointments', label: 'Appointments · Preview', permission: 'queue', ownerPreview: true },
+  { key: 'appointments', label: DEMO_MODE ? 'Appointments · Preview' : 'Appointments', permission: 'queue', ownerPreview: DEMO_MODE },
   { key: 'reports', label: 'Reports', permission: 'reports' },
   { key: 'settings', label: 'Settings' },
 ];
@@ -47,7 +50,7 @@ function WorkspaceContent({ branch, section, onEdit }) {
   const { can, role } = useWorkspace();
   const resources = useBranchResources(branch.id, ['services', 'counters', 'team', 'queue'].includes(section) ? 'context-workspace' : section);
   const count = (status) => resources.tickets?.filter((ticket) => ticket.status === status).length;
-  const activeCount = (rows) => rows?.filter((row) => row.is_active === true).length;
+  const activeCount = (rows) => rows?.every(row => typeof row.is_active === 'boolean') ? rows.filter(row => row.is_active === true).length : null;
   const openCounters = resources.counters?.every(row => typeof row.is_active === 'boolean' && typeof row.is_open === 'boolean') ? resources.counters.filter(row => row.is_active === true && row.is_open === true).length : null;
   const eligibility = branchEligibilitySnapshot(branch, resources.services, resources.offerings, resources.counters, resources.mappings);
   const queueHref = `/app/queue?branch=${encodeURIComponent(branch.id)}`;
@@ -111,9 +114,8 @@ function WorkspaceContent({ branch, section, onEdit }) {
       {section === 'queue' && can('queue', 'view') && (
         <ContextQueue contextBranchId={branch.id} />
       )}
-      {section === 'appointments' && role === 'OWNER' && can('queue', 'view') && (
-        <AppointmentCalendar branch={branch} canEdit={can('queue', 'edit')} />
-      )}
+      {DEMO_MODE && section === 'appointments' && role === 'OWNER' && can('queue', 'view') && <AppointmentCalendar branch={branch} canEdit={can('queue', 'edit')} />}
+      {!DEMO_MODE && section === 'appointments' && can('queue', 'view') && <AppointmentLive branch={branch} canEdit={can('queue', 'edit')} role={role} />}
       {section === 'reports' && can('reports', 'view') && (
         <Panel title="Today's branch report" action={<Button size="sm" variant="outline" onClick={resources.refresh}>Refresh</Button>}>
           {resources.loading ? <div className="loading-state">Loading report…</div> : !resources.report ? (
@@ -131,7 +133,7 @@ function WorkspaceContent({ branch, section, onEdit }) {
         </Panel>
       )}
       {section === 'settings' && (
-        <BranchPolicy branch={branch} onEdit={onEdit} />
+        DEMO_MODE ? <BranchPolicy branch={branch} onEdit={onEdit} tickets={resources.tickets} /> : <BranchPolicyLive branch={branch} onEdit={onEdit} />
       )}
     </>
   );

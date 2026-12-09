@@ -38,7 +38,7 @@ from .serializers import (
     ServiceSerializer, BranchServiceSerializer, CounterSerializer,
     CounterServiceSerializer, SaaSPlanSerializer,
 )
-from .services import build_business, active_plan, require_active_subscription
+from .services import build_business, active_plan, require_active_subscription, usage as active_usage
 from django.utils.cache import patch_cache_control
 
 from accounts.permissions import (
@@ -73,19 +73,13 @@ def delete_safely(instance):
         raise Conflict("Cannot delete this record while related data exists. Deactivate it instead.") from exc
 
 
-def active_usage(business):
-    return {
-        "branches": Branch.objects.filter(business=business, is_active=True).count(),
-        "counters": Counter.objects.filter(business=business, is_active=True).count(),
-        "members": Membership.objects.filter(business=business, is_active=True).count(),
-    }
-
-
 def subscription_info(business):
     sub = get_object_or_404(
         Subscription.objects.select_related("plan"), business=business
     )
+    from .entitlements import feature_map
     return {
+        "features": feature_map(sub.plan),
         "business_id": business.id,
         "subscription_id": sub.id,
         "status": sub.status,
@@ -107,6 +101,9 @@ def check_quota(business, resource):
         "branches": plan.max_branches,
         "counters": plan.max_counters,
     }
+    if resource == "branches" and Branch.objects.filter(business=business,is_active=True).exists():
+        from .entitlements import require_feature
+        require_feature(business,"multi_branch")
     if active_usage(business)[resource] >= limits[resource]:
         raise Conflict(f"Active {resource} limit reached for the current plan.")
 
@@ -250,8 +247,13 @@ class ChangePlan(BusinessScopeMixin, generics.GenericAPIView):
                     used["counters"] > new_plan.max_counters or
                     used["members"] > new_plan.max_members):
                 raise Conflict("Current usage exceeds the selected plan limits.")
+            previous=sub.plan.code
             sub.plan = new_plan
             sub.save(update_fields=["plan"])
+            if previous != new_plan.code:
+                from .models import SetupAudit
+                SetupAudit.objects.create(business=business,actor=request.user,operation="plan_change",
+                    changes={"before":previous,"after":new_plan.code})
 
         return Response(subscription_info(business))
 
@@ -304,6 +306,16 @@ class BranchDetail(BusinessScopeMixin, generics.RetrieveUpdateDestroyAPIView):
 
         with transaction.atomic():
             business = Business.objects.select_for_update().get(pk=business.pk)
+            branch = Branch.objects.select_for_update().get(pk=branch.pk, business=business)
+            serializer.instance = branch
+            new_active = data.get("is_active", branch.is_active)
+            from .models import BranchLifecycle
+            if new_active and BranchLifecycle.objects.filter(branch=branch, state="ARCHIVED").exists():
+                raise Conflict("Archived branches cannot be reactivated.")
+            if not new_active and Ticket.objects.filter(branch=branch, status__in=Ticket.ACTIVE_STATUSES).exists():
+                raise Conflict("Finish the active queue before deactivating this branch.")
+            if data.get("slug", branch.slug) != branch.slug and Ticket.objects.filter(branch=branch).exists():
+                raise ValidationError({"slug": "Cannot change a branch URL after issuing tickets."})
             if new_active and not branch.is_active:
                 check_quota(business, "branches")
             save_validated(serializer)

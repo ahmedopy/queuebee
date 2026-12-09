@@ -1,11 +1,14 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, Field, Modal, Panel, StatusPill, TableWrap } from '@/components/ui';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from '@/components/bulk-selection';
 import styles from './service-workspace.module.css';
 import { ErrorAlert } from './error-toast';
+import { advancedServiceErrors } from '@/lib/service-workspace.mjs';
 
 import { usePreviewState } from '@/hooks/use-preview-state';
 import { previewDiscount, sampleReviews, sampleStaff, sampleServices, SAMPLE_BRANCHES, DEFAULT_SAMPLE_PACKAGES, DEFAULT_SAMPLE_BONUS, catalogTotals, packageErrors, bonusErrors } from '@/lib/customer-preview.mjs';
@@ -107,7 +110,7 @@ function PackageEditor({ item, onClose, onApply, lockedBranch }) {
   );
 }
 
-function BonusPreview({ canEdit }) {
+export function BonusPreview({ canEdit }) {
   const [applied, setApplied] = usePreviewState('synthetic-bonus', DEFAULT_SAMPLE_BONUS);
   const [draft, setDraft] = useState(applied);
   const [revision, setRevision] = useState(0);
@@ -176,7 +179,6 @@ function BonusPreview({ canEdit }) {
 }
 
 export default function ServicePreviews({ canEdit, branchContext = null }) {
-  const [section, setSection] = useState('packages');
   const lockedBranch = branchContext ? SAMPLE_BRANCHES.find(row => row.label.toLowerCase() === branchContext.toLowerCase())?.id || 'unmatched' : null;
   const [branch, setBranch] = useState(lockedBranch || '');
   const [packages, setPackages] = usePreviewState('synthetic-catalog', DEFAULT_SAMPLE_PACKAGES);
@@ -187,108 +189,121 @@ export default function ServicePreviews({ canEdit, branchContext = null }) {
     (!branch || row.branches.includes(branch)) &&
     (!status || row.active === (status === 'active')),
   ).sort((a, b) => Number(b.highlight) - Number(a.highlight) || Number(a.order) - Number(b.order) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const selection = useBulkSelection(canEdit ? rows.map((row) => row.id) : [], JSON.stringify([section, branch, status]));
+  const selection = useBulkSelection(canEdit ? rows.map((row) => row.id) : [], JSON.stringify([branch, status]));
 
   return (
     <div className={styles.stack}>
       <div className={styles.toolbar}>
-        <div className="pill-tabs">
-          <button type="button" className={section === 'packages' ? 'active' : ''} onClick={() => setSection('packages')}>Packages</button>
-          <button type="button" className={section === 'bonus' ? 'active' : ''} onClick={() => setSection('bonus')}>Bonus & reviews</button>
+        <div className={styles.actions}>
+          <strong>Packages & offers</strong>
+          <PreviewLabel />
         </div>
-        <PreviewLabel />
+        <div className={styles.actions}>
+          <select aria-label="Example branch" disabled={Boolean(lockedBranch)} value={branch} onChange={(event) => setBranch(event.target.value)}>
+            <option value="">All sample branches</option>
+            {lockedBranch === 'unmatched' && <option value="unmatched">No matching sample branch</option>}
+            {SAMPLE_BRANCHES.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
+          </select>
+          <select aria-label="Package status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">All statuses</option><option value="active">Available</option><option value="paused">Paused</option>
+          </select>
+          {canEdit && lockedBranch !== 'unmatched' && <Button type="button" size="sm" icon={Plus} onClick={() => setEditor('new')}>Add package</Button>}
+        </div>
       </div>
-      {section === 'bonus' ? <BonusPreview canEdit={canEdit} /> : (
-        <>
-          <div className={styles.toolbar}>
-            <strong>Packages & offers</strong>
-            <div className={styles.actions}>
-              <select aria-label="Example branch" disabled={Boolean(lockedBranch)} value={branch} onChange={(event) => setBranch(event.target.value)}>
-                <option value="">All sample branches</option>
-                {lockedBranch === 'unmatched' && <option value="unmatched">No matching sample branch</option>}
-                {SAMPLE_BRANCHES.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
-              </select>
-              <select aria-label="Package status" value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option value="">All statuses</option><option value="active">Available</option><option value="paused">Paused</option>
-              </select>
-              {canEdit && lockedBranch !== 'unmatched' && <Button type="button" size="sm" icon={Plus} onClick={() => setEditor('new')}>Add package</Button>}
-            </div>
-          </div>
-          <TableWrap>
-            <thead><tr>
-              {canEdit && <th className={styles.selectionCell}><SelectionCheckbox checked={selection.all} mixed={selection.mixed} disabled={!selection.total} onChange={selection.selectAll} label="Select all packages" /></th>}
-              <th>Package</th><th>Included services</th><th>Branches</th><th className="numeric-cell">Price</th><th className="numeric-cell">Duration</th><th>Availability</th>{canEdit && (
-                <th className="bulk-action-cell" data-column-label="Actions">
-                  {selection.selected.length ? (
-                    <BulkActions selection={selection} actions={[
-                      { label: 'Bulk action · Preview', onSelect: () => setBulk(true) },
-                    ]} />
-                  ) : 'Actions'}
-                </th>
-              )}
-            </tr></thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className={selection.has(row.id) ? styles.selectedRow : undefined}>
-                  {canEdit && <td><SelectionCheckbox checked={selection.has(row.id)} onChange={(checked) => selection.toggle(row.id, checked)} label={`Select ${row.name}`} /></td>}
-                  <td className="cell-main">{row.name}{row.highlight && <small className="cell-sub">Featured · sample</small>}</td>
-                  <td>{SAMPLE_SERVICES.filter((item) => row.services.includes(item.id)).map((item) => item.label).join(' · ')}</td>
-                  <td>{row.branches.length === SAMPLE_BRANCHES.length ? 'All sample branches' : SAMPLE_BRANCHES.filter((item) => row.branches.includes(item.id)).map((item) => item.label).join(', ')}</td>
-                  <td className="numeric-cell">৳{previewDiscount(catalogTotals(row.services).price, row.discountType, row.discountValue)?.total?.toLocaleString('en-BD') ?? '—'}</td>
-                  <td className="numeric-cell">{packageTotals(row.services).duration} min</td>
-                  <td><StatusPill status={row.active ? 'ACTIVE' : 'INACTIVE'}>{row.active ? 'Available' : 'Paused'}</StatusPill></td>
-                  {canEdit && <td><Button type="button" size="sm" variant="outline" onClick={() => setEditor(row)}>Edit</Button></td>}
-                </tr>
-              ))}
-            </tbody>
-          </TableWrap>
-          <p className={styles.muted}>Showing {rows.length} example packages</p>
-          <div className={styles.summary}>Pricing policy: existing visits retain their confirmed price. Packages remain separate from master services.</div>
-          {canEdit && editor && <PackageEditor item={editor === 'new' ? null : editor} lockedBranch={lockedBranch} onClose={() => setEditor(null)} onApply={item => {
-            setPackages(old => [...old.filter(row => row.id !== item.id), item]);
-            setEditor(null);
-          }} />}
-          {canEdit && !lockedBranch && <Button size="sm" variant="outline" onClick={() => { setPackages(DEFAULT_SAMPLE_PACKAGES); selection.clear(); }}>Reset sample catalog</Button>}
-          {canEdit && bulk && <Modal open onClose={() => setBulk(false)} title="Package bulk actions · Preview">
-            <p>{selection.selected.length} illustrative packages selected. No live records are affected.</p>
-            <Button className="preview-close" type="button" variant="outline" onClick={() => setBulk(false)}>Close preview</Button>
-          </Modal>}
-        </>
-      )}
+      <TableWrap>
+        <thead><tr>
+          {canEdit && <th className={styles.selectionCell}><SelectionCheckbox checked={selection.all} mixed={selection.mixed} disabled={!selection.total} onChange={selection.selectAll} label="Select all packages" /></th>}
+          <th>Package</th><th>Included services</th><th>Branches</th><th className="numeric-cell">Price</th><th className="numeric-cell">Duration</th><th>Availability</th>{canEdit && (
+            <th className="bulk-action-cell" data-column-label="Actions">
+              {selection.selected.length ? (
+                <BulkActions selection={selection} actions={[
+                  { label: 'Bulk action · Preview', onSelect: () => setBulk(true) },
+                ]} />
+              ) : 'Actions'}
+            </th>
+          )}
+        </tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.id}
+              className={selection.has(row.id) ? styles.selectedRow : undefined}
+              {...rowActivationProps(canEdit ? () => setEditor(row) : null, `Edit ${row.name}`)}
+            >
+              {canEdit && <td><SelectionCheckbox checked={selection.has(row.id)} onChange={(checked) => selection.toggle(row.id, checked)} label={`Select ${row.name}`} /></td>}
+              <td className="cell-main">{row.name}{row.highlight && <small className="cell-sub">Featured · sample</small>}</td>
+              <td>{SAMPLE_SERVICES.filter((item) => row.services.includes(item.id)).map((item) => item.label).join(' · ')}</td>
+              <td>{row.branches.length === SAMPLE_BRANCHES.length ? 'All sample branches' : SAMPLE_BRANCHES.filter((item) => row.branches.includes(item.id)).map((item) => item.label).join(', ')}</td>
+              <td className="numeric-cell">৳{previewDiscount(catalogTotals(row.services).price, row.discountType, row.discountValue)?.total?.toLocaleString('en-BD') ?? '—'}</td>
+              <td className="numeric-cell">{packageTotals(row.services).duration} min</td>
+              <td><StatusPill status={row.active ? 'ACTIVE' : 'INACTIVE'}>{row.active ? 'Available' : 'Paused'}</StatusPill></td>
+              {canEdit && <td><Button type="button" size="sm" variant="outline" onClick={() => setEditor(row)}>Edit</Button></td>}
+            </tr>
+          ))}
+        </tbody>
+      </TableWrap>
+      <p className={styles.muted}>Showing {rows.length} example packages</p>
+      <div className={styles.summary}>Pricing policy: existing visits retain their confirmed price. Packages remain separate from master services.</div>
+      {canEdit && editor && <PackageEditor item={editor === 'new' ? null : editor} lockedBranch={lockedBranch} onClose={() => setEditor(null)} onApply={item => {
+        setPackages(old => [...old.filter(row => row.id !== item.id), item]);
+        setEditor(null);
+      }} />}
+      {canEdit && !lockedBranch && <Button size="sm" variant="outline" onClick={() => { setPackages(DEFAULT_SAMPLE_PACKAGES); selection.clear(); }}>Reset sample catalog</Button>}
+      {canEdit && bulk && <Modal open onClose={() => setBulk(false)} title="Package bulk actions · Preview">
+        <p>{selection.selected.length} illustrative packages selected. No live records are affected.</p>
+        <Button className="preview-close" type="button" variant="outline" onClick={() => setBulk(false)}>Close preview</Button>
+      </Modal>}
     </div>
   );
 }
 
-export function ServiceAdvancedPreview({ branchName, canEdit = false }) {
-  const [scope, setScope] = useState(branchName ? 'Branch override' : 'Global defaults');
-  const [applied, setApplied] = useState(null);
+const SERVICE_PREVIEW_DEFAULTS = Object.freeze({
+  category: '', subcategory: '', price: '', duration: '', capacity: '',
+  mode: 'Walk-in only', opens: '09:00', closes: '20:00', noShow: '',
+  instructions: '', documents: '', skills: '', resources: '', pause: false, preferredStaff: true,
+});
+
+export function ServiceAdvancedPreview({ branchName, businessId, serviceId, branchId, canEdit = false }) {
+  const [global, setGlobal] = usePreviewState(`advanced-service:${businessId}:${serviceId}`, SERVICE_PREVIEW_DEFAULTS);
+  const [local, setLocal] = usePreviewState(`advanced-service:${businessId}:${serviceId}:${branchId || 'global'}`, null);
+  const [scope, setScope] = useState(branchId && local ? 'Branch override' : 'Global defaults');
+  const effective = branchId && scope === 'Branch override' ? local || global : global;
+  const [draft, setDraft] = useState(effective);
+  const [message, setMessage] = useState('');
+  const change = (key, value) => { setDraft(old => ({ ...old, [key]: value })); setMessage(''); };
+  const errors = advancedServiceErrors(draft);
+  const editable = canEdit && (!branchId || scope === 'Branch override');
+  function apply(event) {
+    event.preventDefault();
+    if (!editable || errors.length) return;
+    if (branchId) setLocal(draft); else setGlobal(draft);
+    setMessage('Applied to local preview only. No live configuration changed.');
+  }
   return (
     <div className={styles.stack}>
       <PreviewLabel />
       <p className={styles.muted}>Scope: {branchName || 'Business'} · synthetic draft only.</p>
-      <Field label="Configuration source"><select disabled={!canEdit} value={scope} onChange={event => setScope(event.target.value)}><option>Global defaults</option>{branchName && <option>Branch override</option>}</select></Field>
-      <form onSubmit={event => { event.preventDefault(); if (canEdit) setApplied(Object.fromEntries(new FormData(event.currentTarget))); }}>
-      <fieldset disabled={!canEdit} className={styles.stack}>
-      <div className={styles.split}>
-        <Field label="Category"><input name="category" placeholder="Category" /></Field>
-        <Field label="Subcategory"><input name="subcategory" placeholder="Subcategory" /></Field>
-        <Field label="Price (BDT)"><input name="price" type="number" min="0" /></Field>
-        <Field label="Duration (minutes)"><input name="duration" type="number" min="1" /></Field>
-        <Field label="Queue capacity"><input name="capacity" type="number" min="1" /></Field>
-        <Field label="Booking mode"><select name="mode"><option>Walk-in only</option><option>Appointment only</option><option>Hybrid</option></select></Field>
-        <Field label="Service hours"><input name="hours" placeholder="09:00 – 20:00" /></Field>
-        <Field label="No-show rule (minutes)"><input name="noShow" type="number" min="1" /></Field>
-        <Field label="Customer instructions"><textarea name="instructions" /></Field>
-        <Field label="Required documents"><input name="documents" placeholder="e.g. ID, referral" /></Field>
-        <Field label="Staff skills"><textarea name="skills" placeholder="Required staff skills" /></Field>
-        <Field label="Required resources"><textarea name="resources" placeholder="Room or equipment" /></Field>
-      </div>
-      <label className={styles.choice}><input type="checkbox" name="pause" /> Pause new admission (sample)</label>
-      <label className={styles.choice}><input type="checkbox" name="preferredStaff" defaultChecked /> Allow preferred staff (sample)</label>
-      <div className={styles.actions}><Button type="reset" size="sm" variant="outline" onClick={() => setApplied(null)}>Reset draft</Button><Button type="submit" size="sm">Apply to preview</Button></div>
-      </fieldset>
+      {branchId && <Field label="Configuration source"><select disabled={!canEdit} value={scope} onChange={event => { const next = event.target.value; setScope(next); setDraft(next === 'Branch override' ? local || global : global); setMessage(''); }}><option>Global defaults</option><option>Branch override</option></select></Field>}
+      <form onSubmit={apply}>
+        <fieldset disabled={!editable} className={styles.stack}>
+          <div className={styles.split}>
+            {[["category", "Category"], ["subcategory", "Subcategory"], ["price", "Price (BDT)"], ["duration", "Duration (minutes)"], ["capacity", "Queue capacity"], ["noShow", "No-show rule (minutes)"], ["documents", "Required documents"], ["skills", "Staff skills"], ["resources", "Required resources"]].map(([key, label]) => <Field key={key} label={label}><input name={key} type={['price','duration','capacity','noShow'].includes(key) ? 'number' : 'text'} value={draft[key]} onChange={event => change(key, event.target.value)} /></Field>)}
+            <Field label="Booking mode"><select name="mode" value={draft.mode} onChange={event => change('mode', event.target.value)}>{['Walk-in only','Appointment only','Hybrid'].map(value => <option key={value}>{value}</option>)}</select></Field>
+            <Field label="Service opens"><input type="time" value={draft.opens} onChange={event => change('opens', event.target.value)} /></Field>
+            <Field label="Service closes"><input type="time" value={draft.closes} onChange={event => change('closes', event.target.value)} /></Field>
+            <Field label="Customer instructions"><textarea value={draft.instructions} onChange={event => change('instructions', event.target.value)} /></Field>
+          </div>
+          <label className={styles.choice}><input type="checkbox" checked={draft.pause} onChange={event => change('pause', event.target.checked)} /> Pause new admission (sample)</label>
+          <label className={styles.choice}><input type="checkbox" checked={draft.preferredStaff} onChange={event => change('preferredStaff', event.target.checked)} /> Allow preferred staff (sample)</label>
+          {errors.map(error => <p key={error} role="alert" className={styles.relationshipError}>{error}</p>)}
+          <div className={styles.actions}>
+            <Button type="button" size="sm" variant="outline" onClick={() => setDraft(effective)}>Reset draft</Button>
+            <Button type="submit" size="sm" disabled={errors.length > 0}>Apply to preview</Button>
+          </div>
+        </fieldset>
       </form>
-      {applied && <p role="status" className={styles.summary}>Local preview: {applied.mode} · {applied.pause ? 'Admission paused' : 'Admission enabled'} · {applied.preferredStaff ? 'Staff preference allowed' : 'No staff preference'}. No live setting changed.</p>}
+      {branchId && canEdit && local && <Button size="sm" variant="outline" onClick={() => { setLocal(null); setScope('Global defaults'); setDraft(global); setMessage('Branch preview override removed.'); }}>Use global default</Button>}
+      {message && <p role="status" className={styles.summary}>{message}</p>}
       <p className={styles.muted}>These illustrative fields are local preview only and are not included in the existing service save payload.</p>
     </div>
   );

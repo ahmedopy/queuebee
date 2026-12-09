@@ -1,13 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { DEMO_MODE } from '@/lib/api';
+import {CounterProfileLive,ResourcesLive,SkillsLive,ShiftsLive} from './operational-live';
+import { usePreviewState } from '@/hooks/use-preview-state';
+import { useWorkspace } from '@/components/auth-context';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { Button, ErrorNotice, Field, Modal, Panel, StatusPill, TableWrap } from '@/components/ui';
+import { Button, ErrorNotice, Field, Modal, Panel, SearchField, StatusPill, TableWrap } from '@/components/ui';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from './bulk-selection';
 import styles from './service-workspace.module.css';
 import { canAssignOffering, mappingAvailability } from '@/lib/service-workspace.mjs';
-import { COUNTER_DRAFT, counterDraftErrors, shiftDraftValid, operatorTransition } from '@/lib/operation-preview.mjs';
+import { COUNTER_DRAFT, counterDraftErrors, shiftDraftValid, operatorTransition, SAMPLE_OPERATOR_NAMES, SAMPLE_SKILLS, sampleOperatorProfile, sampleOperatorReadiness, sampleHandover, sampleShiftConflict, sampleCounterOccupied } from '@/lib/operation-preview.mjs';
 
 function PreviewLabel() {
   return <p className={styles.muted}><span className={styles.previewLabel}>Design preview</span> Local draft only · no live changes</p>;
@@ -27,25 +31,6 @@ function DetailHeader({ title, onBack, children }) {
 
 function Row({ label, value }) {
   return <div className={styles.pickerHeader}><span>{label}</span><strong>{value ?? 'Not available'}</strong></div>;
-}
-
-function ChoiceGroup({ title, options, initialIds = [], scope, disabled = false }) {
-  const selection = useBulkSelection(disabled ? [] : options.map((item) => item.id), scope, initialIds);
-  return (
-    <fieldset className={styles.picker}>
-      <legend>{title}</legend>
-      <SelectAll selection={selection} />
-      {options.map((item) => (
-        <label className={styles.choice} key={item.id}>
-          <SelectionCheckbox label={item.name} checked={selection.has(item.id)} disabled={disabled}
-            onChange={(checked) => selection.toggle(item.id, checked)} />
-          <span>{item.name}</span>
-        </label>
-      ))}
-      {!options.length && <p className={styles.muted}>No eligible choices available.</p>}
-      <p className={styles.muted}>{selection.selected.length} selected · draft only</p>
-    </fieldset>
-  );
 }
 
 export function CounterDetails({ counter, branchName, services, offerings, assignedMappings = [], canSeeServices, canEdit, canManageEligibility, canQueue, onBack, onEdit, onToggleEligibility }) {
@@ -79,6 +64,8 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
       })}
     </fieldset>
   );
+  const allDraftSelected = eligibleOfferings.length > 0 &&
+    eligibleOfferings.every((item) => draftIds.includes(String(item.id)));
   const selectedIds = eligibilityOpen ? draftIds : activeAssignedIds;
   const changes = eligibleOfferings.filter((offering) =>
     selectedIds.includes(String(offering.id)) !== activeAssignedIds.includes(String(offering.id)),
@@ -135,7 +122,7 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
             <Row label="Branch" value={branchName} />
             <Row label="Configuration lifecycle" value={counter.is_active === true ? 'Active' : counter.is_active === false ? 'Inactive' : 'Unknown'} />
             <Row label="Operating switch" value={counter.is_open === true ? 'Open' : counter.is_open === false ? 'Closed' : 'Unknown'} />
-            {canEdit && <CounterDraft />}
+            {canEdit && (DEMO_MODE ? <CounterDraft counter={counter} /> : <CounterProfileLive key={counter.id} counter={counter}/>)}
           </div>
         </Panel>
         <Panel title="Eligibility & assignments" action={canSeeServices && canManageEligibility
@@ -184,8 +171,16 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
           <div className={styles.pickerHeader}>
             <strong>{draftIds.length} selected</strong>
             <div className={styles.actions}>
-              <Button size="sm" variant="outline" disabled={!eligibleOfferings.length} onClick={() => setDraftIds(eligibleOfferings.map((item) => String(item.id)))}>Select all eligible services</Button>
-              <Button size="sm" variant="outline" onClick={() => setDraftIds([])}>Clear</Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={saving || !eligibleOfferings.length}
+                onClick={() => setDraftIds(allDraftSelected
+                  ? []
+                  : eligibleOfferings.map((item) => String(item.id)))}
+              >
+                {allDraftSelected ? 'Deselect all eligible services' : 'Select all eligible services'}
+              </Button>
             </div>
           </div>
           <fieldset className={styles.picker}>
@@ -228,13 +223,25 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
   );
 }
 
-function CounterDraft() {
-  const [draft, setDraft] = useState(COUNTER_DRAFT);
-  const [applied, setApplied] = useState(null);
-  const operators = ['Operator example 1', 'Operator example 2'];
-  const resources = ['Service chair', 'Treatment room', 'Diagnostic equipment'];
+function CounterDraft({ counter }) {
+  const { business } = useWorkspace();
+  const [configurations, setConfigurations] = usePreviewState(`counter-drafts:${business?.id}`, {});
+  const applied = configurations[String(counter.id)] || null;
+  const setApplied = value => setConfigurations(old => ({ ...old, [String(counter.id)]: value }));
+  const [draft, setDraft] = useState(applied || COUNTER_DRAFT);
+  const [catalog] = usePreviewState(`resources:${business?.id}`, {});
+  const [profiles] = usePreviewState(`operator-profiles:${business?.id}`, {});
+  const operators = sampleOperators.map(item => item.name);
+  const resources = (catalog[String(counter.branch)] || sampleResources).filter(item => item.status !== 'Reserved' && item.status !== 'Unavailable').map(item => item.name);
   const set = (key, value) => setDraft(old => ({ ...old, [key]: value }));
   const errors = counterDraftErrors(draft);
+  const inUse = sampleCounterOccupied(profiles, counter.branch, counter.id);
+  if (draft.resources.some(name => !resources.includes(name))) errors.push('Selected sample resource is no longer available. Review the assignment.');
+  if (draft.operators.some(name => !sampleOperatorProfile(profiles, counter.branch, name).skills.length)) errors.push('Selected sample operator has no configured skills.');
+  if (draft.operators.some(name => !operators.includes(name))) errors.push('Review unknown sample operator assignments.');
+  const overlapping = Object.entries(configurations).filter(([id, other]) => id !== String(counter.id) && other && draft.from < other.to && other.from < draft.to);
+  if (overlapping.some(([, other]) => other.operators?.some(name => draft.operators.includes(name)))) errors.push('A sample operator is already assigned during these hours.');
+  if (overlapping.some(([, other]) => other.branch === String(counter.branch) && other.resources?.some(name => draft.resources.includes(name)))) errors.push('A required sample resource is assigned to another overlapping counter.');
   function toggle(key, value, checked) {
     setDraft(old => ({ ...old, [key]: checked ? [...new Set([...old[key], value])] : old[key].filter(item => item !== value) }));
   }
@@ -260,10 +267,11 @@ function CounterDraft() {
           </fieldset>
         ))}
       </div>
+      {inUse && <p className={styles.muted}>Complete or hand over ongoing sample work before changing this configuration.</p>}
       {errors.map(error => <p key={error} role="alert" className={styles.relationshipError}>{error}</p>)}
       <div className={styles.actions}>
-        <Button size="sm" variant="outline" onClick={() => { setDraft(COUNTER_DRAFT); setApplied(null); }}>Reset preview</Button>
-        <Button size="sm" disabled={errors.length > 0} onClick={() => setApplied({ ...draft })}>Apply to preview</Button>
+        <Button size="sm" variant="outline" disabled={inUse} onClick={() => { setDraft(COUNTER_DRAFT); setApplied(null); }}>Reset preview</Button>
+        <Button size="sm" disabled={inUse || errors.length > 0} onClick={() => setApplied({ ...draft, branch: String(counter.branch), label: counter.label || `Counter ${counter.number}` })}>Apply to preview</Button>
       </div>
       {applied && <div role="status" className={styles.summary}>Local configuration: {applied.type} · {applied.queue} · {applied.classification} · capacity {applied.capacity} · {applied.from}–{applied.to} · {applied.operators.length} sample operators · {applied.resources.length} resources. No live changes.</div>}
       <p className={styles.muted}>Staff eligibility, live resource compatibility and counter readiness require backend validation. No real assignment or reservation.</p>
@@ -279,7 +287,8 @@ const sampleResources = [
 export function ResourcesPreview({ branches }) {
   const [branch, setBranch] = useState(String(branches[0]?.id || ''));
   const [editing, setEditing] = useState(false);
-  const [resources, setResources] = useState({});
+  const { business } = useWorkspace();
+  const [resources, setResources] = usePreviewState(`resources:${business?.id}`, {});
   const [draft, setDraft] = useState({ name: '', type: 'Room', exclusive: false });
   const [search, setSearch] = useState('');
   const branchResources = resources[branch] || sampleResources;
@@ -287,18 +296,21 @@ export function ResourcesPreview({ branches }) {
   const selection = useBulkSelection(branch ? rows.map(item => item.id) : [], `resources:${branch}:${search}`);
   const valid = Boolean(draft.name.trim()) && !branchResources.some(item => item.name.toLowerCase() === draft.name.trim().toLowerCase());
   return (
-    <Panel title="Rooms & equipment" action={<Button size="sm" onClick={() => setEditing(!editing)}>Add resource · Preview</Button>}>
+    <Panel title="Rooms & equipment">
+      <div className="record-toolbar record-toolbar-standalone">
+        {branch && <SearchField value={search} onChange={setSearch} placeholder="Search sample resources…" />}
+        <select className="filter-select" aria-label="Branch" value={branch} onChange={(event) => { setBranch(event.target.value); setEditing(false); }}>
+          <option value="">Choose authorized branch</option>
+          {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+        <Button size="sm" onClick={() => setEditing(!editing)}>Add resource · Preview</Button>
+      </div>
       <PreviewLabel />
-      <Field label="Branch"><select value={branch} onChange={(event) => { setBranch(event.target.value); setEditing(false); }}>
-        <option value="">Choose authorized branch</option>
-        {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></Field>
       {branch && <>
-        <Field label="Search sample resources"><input value={search} onChange={event => setSearch(event.target.value)} /></Field>
-        <TableWrap><thead><tr><th><SelectionCheckbox label="Select all resources" checked={selection.all} mixed={selection.mixed} disabled={!selection.total} onChange={selection.selectAll} /></th><th>Resource</th><th>Type</th><th>Example state</th></tr></thead>
+        <TableWrap><thead><tr><th><SelectionCheckbox label="Select all resources" checked={selection.all} mixed={selection.mixed} disabled={!selection.total} onChange={selection.selectAll} /></th><th>Resource</th><th>Type</th><th>Example state</th><th>{selection.selected.length ? <BulkActions selection={selection} actions={[{ label: 'Mark unavailable in preview', onSelect: () => setResources(old => ({ ...old, [branch]: branchResources.map(item => selection.has(item.id) && item.status !== 'Reserved' ? { ...item, status: 'Unavailable' } : item) })) }, { label: 'Restore sample availability', onSelect: () => setResources(old => ({ ...old, [branch]: branchResources.map(item => selection.has(item.id) && item.status === 'Unavailable' ? { ...item, status: 'Available' } : item) })) }]} /> : 'Actions'}</th></tr></thead>
           <tbody>{rows.map((item) => <tr key={item.id}>
             <td><SelectionCheckbox label={`Select ${item.name}`} checked={selection.has(item.id)} onChange={(checked) => selection.toggle(item.id, checked)} /></td>
-            <td>{item.name}</td><td>{item.type}</td><td>{item.status}</td>
+            <td>{item.name}</td><td>{item.type}</td><td>{item.status}</td><td>Sample only</td>
           </tr>)}</tbody>
         </TableWrap>
         {editing && <div className={styles.stack}>
@@ -319,11 +331,11 @@ export function ResourcesPreview({ branches }) {
   );
 }
 
-const sampleSkills = ['Haircut', 'Hair wash', 'Facial'].map((name) => ({ id: name, name }));
-const sampleCounters = ['Counter 1', 'Counter 2'].map((name) => ({ id: name, name }));
 
-export function StaffDetails({ member, email, roleName, branchesLabel, canEdit, onBack, onEdit }) {
+export function StaffDetails({ member, email, roleName, branchesLabel, branches = [], canEdit, onBack, onEdit }) {
   const [tab, setTab] = useState('Profile & access');
+  const [sampleBranch, setSampleBranch] = useState(String(branches[0]?.id || ''));
+  const sampleBranchAllowed = branches.some(branch => String(branch.id) === sampleBranch);
   const tabs = ['Profile & access', 'Skills & services', 'Shifts', 'Reviews & performance'];
 
   return (
@@ -358,18 +370,18 @@ export function StaffDetails({ member, email, roleName, branchesLabel, canEdit, 
           </Panel>
         </div>
       )}
-      {tab === 'Skills & services' && <Panel title="Skills & assignments">
+      {tab === 'Skills & services' && !DEMO_MODE && <SkillsLive branches={branches} member={member} canEdit={canEdit}/>}
+      {tab === 'Skills & services' && DEMO_MODE && <Panel title="Skills & assignments">
         <PreviewLabel />
-        {canEdit ? <div className={styles.split}>
-          <ChoiceGroup title="Example service skills" options={sampleSkills} scope={`skills:${member.id}`} />
-          <ChoiceGroup title="Example counter assignments" options={sampleCounters} scope={`assignments:${member.id}`} />
-        </div> : <p className={styles.muted}>Assignment data is not integrated.</p>}
+        {canEdit && <Field label="Authorized branch for isolated operator scenario"><select value={sampleBranch} onChange={event => setSampleBranch(event.target.value)}><option value="">Choose branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></Field>}
+        {canEdit && sampleBranchAllowed ? <OperatorShiftPreview key={sampleBranch} branch={sampleBranch} /> : <p className={styles.muted}>Assignment data is not integrated.</p>}
         <p className={styles.muted}>These examples do not represent the member’s current skills or assignments.</p>
       </Panel>}
-      {tab === 'Shifts' && <Panel title="Shift & handover">
+      {tab === 'Shifts' && !DEMO_MODE && <ShiftsLive branches={branches} member={member}/>}
+      {tab === 'Shifts' && DEMO_MODE && <Panel title="Shift & handover">
         <PreviewLabel />
         <p className={styles.muted}>No live shift data available. Confirmed staff changes require customer approval.</p>
-        {canEdit && <OperatorShiftPreview />}
+        {canEdit && sampleBranchAllowed && <OperatorShiftPreview key={sampleBranch} branch={sampleBranch} />}
       </Panel>}
       {tab === 'Reviews & performance' && <Panel title="Verified feedback & performance">
         <PreviewLabel />
@@ -380,30 +392,66 @@ export function StaffDetails({ member, email, roleName, branchesLabel, canEdit, 
   );
 }
 
-function OperatorShiftPreview() {
-  const [state, setState] = useState('Off shift');
-  const [busy, setBusy] = useState(false);
-  const [qualified, setQualified] = useState(false);
+function OperatorShiftPreview({ branch }) {
+  const { business } = useWorkspace();
+  const [profiles, setProfiles] = usePreviewState(`operator-profiles:${business?.id}`, {});
+  const [schedule] = usePreviewState(`shifts:${business?.id}`, {});
+  const [configurations] = usePreviewState(`counter-drafts:${business?.id}`, {});
+  const [catalog] = usePreviewState(`resources:${business?.id}`, {});
+  const [operator, setOperator] = useState(SAMPLE_OPERATOR_NAMES[0]);
+  const [day, setDay] = useState('Wednesday');
+  const [time, setTime] = useState('10:00');
+  const [skill, setSkill] = useState('Haircut');
+  const [replacement, setReplacement] = useState('');
   const [consent, setConsent] = useState(false);
   const [message, setMessage] = useState('');
+  const profile = sampleOperatorProfile(profiles, branch, operator);
+  const assignments = Object.entries(configurations).filter(([, item]) => item?.branch === String(branch) && item.operators?.includes(operator));
+  const shiftFor = name => schedule[`${branch}:${name}:${day}`];
+  const resources = catalog[String(branch)] || sampleResources;
+  const context = (name, counter, service) => sampleOperatorReadiness({ profile: sampleOperatorProfile(profiles, branch, name), shift: shiftFor(name), time, counter, resources, skill: service });
+  const activeAssignment = assignments.find(([id, item]) => context(operator, item, skill).eligible && !sampleCounterOccupied(profiles, branch, id));
+  const replaceCounter = configurations[profile.counter];
+  const eligibleReplacement = Boolean(replacement && replaceCounter?.operators?.includes(replacement) && context(replacement, replaceCounter, profile.service).eligible);
+  const patch = change => setProfiles(old => ({ ...old, [`${branch}:${operator}`]: { ...sampleOperatorProfile(old, branch, operator), ...change } }));
   function action(name) {
-    const next = operatorTransition(state, name, { busy, qualified, consent });
-    if (next === state) {
-      setMessage('Blocked in sample: check shift state, ongoing work, qualified replacement and customer approval.');
-      return;
+    if (name === 'Handover') {
+      const next = sampleHandover(profiles, branch, operator, replacement, { consent, eligible: eligibleReplacement });
+      if (next === profiles) { setMessage('Blocked in sample: qualified available replacement and customer approval required.'); return; }
+      setProfiles(next); setConsent(false); setMessage('Local handover applied; no real assignment changed.'); return;
     }
-    setState(next);
-    if (next === 'Off shift') setBusy(false);
+    if (name === 'Check in' && (!shiftFor(operator) || time < shiftFor(operator).start || time >= shiftFor(operator).end)) {
+      setMessage('Configure a sample shift covering this time first.'); return;
+    }
+    const next = operatorTransition(profile.state, name, { busy: profile.busy });
+    if (next === profile.state) { setMessage('Blocked in sample: check shift state and ongoing work.'); return; }
+    patch({ state: next });
     setMessage(`${name}: ${next} · local preview only`);
   }
   return <div className={styles.stack}>
     <PreviewLabel />
-    <Row label="Sample shift state" value={state} />
-    <label className={styles.choice}><input type="checkbox" checked={busy} disabled={state !== 'Available'} onChange={event => { setBusy(event.target.checked); setConsent(false); }} /> Ongoing sample service</label>
-    {busy && <>
-      <label className={styles.choice}><input type="checkbox" checked={qualified} onChange={event => setQualified(event.target.checked)} /> Qualified replacement available (sample)</label>
+    <p className={styles.muted}>These are synthetic operators shared with the counter and shift preview, not this member’s live assignment.</p>
+    <div className={styles.split}>
+      <Field label="Example operator"><select value={operator} onChange={event => { setOperator(event.target.value); setConsent(false); setReplacement(''); setMessage(''); }}>{SAMPLE_OPERATOR_NAMES.map(name => <option key={name}>{name}</option>)}</select></Field>
+      <Field label="Sample day"><select value={day} onChange={event => setDay(event.target.value)}>{days.map(item => <option key={item.id}>{item.name}</option>)}</select></Field>
+      <Field label="Sample time"><input type="time" value={time} onChange={event => setTime(event.target.value)} /></Field>
+      <Field label="Service scenario"><select value={skill} onChange={event => setSkill(event.target.value)}>{SAMPLE_SKILLS.map(name => <option key={name}>{name}</option>)}</select></Field>
+    </div>
+    <fieldset className={styles.picker}><legend>Sample service skills</legend>
+      <SelectAll selection={{ all: profile.skills.length === SAMPLE_SKILLS.length, mixed: profile.skills.length > 0 && profile.skills.length < SAMPLE_SKILLS.length, total: SAMPLE_SKILLS.length, selectAll: checked => { if (!profile.busy) patch({ skills: checked ? [...SAMPLE_SKILLS] : [] }); } }} />
+      {SAMPLE_SKILLS.map(name => <label key={name} className={styles.choice}><input type="checkbox" disabled={profile.busy} checked={profile.skills.includes(name)} onChange={event => patch({ skills: event.target.checked ? [...new Set([...profile.skills, name])] : profile.skills.filter(item => item !== name) })} />{name}</label>)}
+    </fieldset>
+    <Row label="Sample shift" value={shiftFor(operator) ? `${shiftFor(operator).start}–${shiftFor(operator).end}` : 'Configure in Shift schedule'} />
+    <Row label="Sample shift state" value={profile.state} />
+    {assignments.map(([id, item]) => <Row key={id} label={item.label || `Sample counter ${id}`} value={context(operator, item, skill).reason} />)}
+    {!assignments.length && <p className={styles.muted}>Assign this operator in Advanced counter configuration first.</p>}
+    <Button size="sm" disabled={!activeAssignment || profile.busy} onClick={() => patch({ busy: true, service: skill, counter: activeAssignment[0] })}>Start sample work</Button>
+    {profile.busy && <>
+      <Row label="Ongoing sample service" value={profile.service} />
+      <Field label="Qualified replacement"><select value={replacement} onChange={event => { setReplacement(event.target.value); setConsent(false); }}><option value="">Choose replacement</option>{SAMPLE_OPERATOR_NAMES.filter(name => name !== operator).map(name => <option key={name}>{name}</option>)}</select></Field>
+      <p className={styles.muted}>{eligibleReplacement ? 'Replacement is eligible in sample' : 'Replacement must be assigned, available and qualified.'}</p>
       <label className={styles.choice}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> Customer approved replacement (sample)</label>
-      <Button size="sm" variant="outline" onClick={() => setBusy(false)}>Complete sample work</Button>
+      <Button size="sm" variant="outline" onClick={() => patch({ busy: false, service: '', counter: '' })}>Complete sample work</Button>
     </>}
     <div className={styles.actions}>
       {['Check in', 'Scheduled break', 'Unscheduled break', 'Resume', 'Check out', 'Handover'].map(name => <Button size="sm" variant="outline" key={name} onClick={() => action(name)}>{name}</Button>)}
@@ -413,18 +461,20 @@ function OperatorShiftPreview() {
 }
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((name) => ({ id: name, name }));
-const sampleOperators = ['Example operator A', 'Example operator B', 'Example operator C'].map((name) => ({ id: name, name }));
+const sampleOperators = SAMPLE_OPERATOR_NAMES.map((name) => ({ id: name, name }));
 
 export function ShiftsPreview({ branches }) {
   const [branch, setBranch] = useState(String(branches[0]?.id || ''));
   const [assigning, setAssigning] = useState(false);
   const [view, setView] = useState('week');
-  const [schedule, setSchedule] = useState({});
+  const { business } = useWorkspace();
+  const [schedule, setSchedule] = usePreviewState(`shifts:${business?.id}`, {});
   const [shiftDraft, setShiftDraft] = useState({ start: '09:00', end: '17:00', breakStart: '', breakEnd: '' });
-  const draftOperators = useBulkSelection(assigning ? sampleOperators.map(item => item.id) : [], `draft-operators:${branch}`);
+  const draftOperators = useBulkSelection(assigning ? sampleOperators.map(item => item.id) : [], `draft-operators:${branch}:${assigning}`);
   const draftDays = useBulkSelection(assigning ? days.map(item => item.id) : [], `draft-days:${branch}`);
   const selection = useBulkSelection(branch ? sampleOperators.map((item) => item.id) : [], `shifts:${branch}:${view}`);
   const visibleDays = view === 'day' ? [days[3]] : days;
+  const shiftConflict = draftOperators.selected.some(operator => draftDays.selected.some(day => sampleShiftConflict(schedule, branch, operator, day, shiftDraft)));
 
   return (
     <>
@@ -459,7 +509,7 @@ export function ShiftsPreview({ branches }) {
               <td>{operator.name}</td>
               {visibleDays.map((day) => {
                 const local = schedule[`${branch}:${operator.id}:${day.id}`];
-                return <td key={day.id}>{local ? <span className="tag">{local.start}–{local.end}</span> : day.id === 'Friday' ? 'Off' : <span className="tag">{index === 1 ? '12–20' : '09–17'}</span>}</td>;
+                return <td key={day.id}>{local ? <span className="tag">{local.start}–{local.end}</span> : 'Not configured'}</td>;
               })}
               <td>—</td>
             </tr>)}</tbody>
@@ -470,6 +520,7 @@ export function ShiftsPreview({ branches }) {
         <Panel title="Current shift">
           <Row label="Actual check-in / availability" value="Not integrated" />
           <p className={styles.muted}>Example shifts are not live operator states.</p>
+          {branch && branches.some(item => String(item.id) === branch) && <OperatorShiftPreview key={branch} branch={branch} />}
         </Panel>
         <Panel title="Handover policy">
           <p className="notice notice-warn">An ongoing service must finish or be safely handed over before checkout. Confirmed staff changes require customer consent.</p>
@@ -479,16 +530,17 @@ export function ShiftsPreview({ branches }) {
         <PreviewLabel />
         <div className={styles.split}>
           {[["Example operators", sampleOperators, draftOperators], ["Working days", days, draftDays]].map(([title, options, selected]) => <fieldset className={styles.picker} key={title}>
-            <legend>{title}</legend><SelectAll selection={selected} />
+            <legend>{title}</legend><SelectAll selection={selected} />{title === "Example operators" && selection.selected.length > 0 && <Button size="sm" variant="outline" onClick={() => { selected.selectAll(false); selected.toggleGroup(selection.selected, true); }}>Use selected operators</Button>}
             {options.map(item => <label className={styles.choice} key={item.id}><SelectionCheckbox label={item.name} checked={selected.has(item.id)} onChange={checked => selected.toggle(item.id, checked)} />{item.name}</label>)}
           </fieldset>)}
           {[['start', 'Starts'], ['end', 'Ends'], ['breakStart', 'Break starts'], ['breakEnd', 'Break ends']].map(([key, label]) => <Field key={key} label={label}><input type="time" value={shiftDraft[key]} onChange={event => setShiftDraft(old => ({ ...old, [key]: event.target.value }))} /></Field>)}
         </div>
         <p className={styles.muted}>{draftOperators.selected.length} operators × {draftDays.selected.length} days. Only the sample grid changes. Real capacity and overlaps require backend validation.</p>
+        {shiftConflict && <p role="alert" className={styles.relationshipError}>An example operator has an overlapping shift in another branch.</p>}
         {!shiftDraftValid(shiftDraft) && <p role="alert" className={styles.relationshipError}>Enter valid shift and break times.</p>}
         <div className={styles.actions}>
           <Button size="sm" variant="outline" onClick={() => setAssigning(false)}>Discard draft</Button>
-          <Button size="sm" disabled={!shiftDraftValid(shiftDraft) || !draftOperators.selected.length || !draftDays.selected.length} onClick={() => {
+          <Button size="sm" disabled={shiftConflict || !shiftDraftValid(shiftDraft) || !draftOperators.selected.length || !draftDays.selected.length} onClick={() => {
             setSchedule(old => ({ ...old, ...Object.fromEntries(draftOperators.selected.flatMap(operator => draftDays.selected.map(day => [`${branch}:${operator}:${day}`, { ...shiftDraft }])) ) }));
             setAssigning(false);
           }}>Apply to sample schedule</Button>

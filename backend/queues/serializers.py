@@ -53,6 +53,22 @@ class TicketSerializer(serializers.ModelSerializer):
 
 
 class WorkspaceTicketSerializer(TicketSerializer):
+    journey_id = serializers.SerializerMethodField()
+    assigned_staff_id = serializers.SerializerMethodField()
+    advanced_operations = serializers.SerializerMethodField()
+
+    def get_journey_id(self, obj):
+        stage = getattr(obj,"journey_stage",None)
+        return stage.journey_id if stage else None
+
+    def get_assigned_staff_id(self, obj):
+        stage = getattr(obj,"journey_stage",None)
+        return (stage.assigned_staff_id or stage.preferred_staff_id) if stage else None
+
+    def get_advanced_operations(self, obj):
+        from django.conf import settings
+        return getattr(settings, "QUEUEBEE_ENABLE_MANAGED_JOURNEYS", False)
+
     branch = serializers.IntegerField(
         source="branch_id",
         read_only=True,
@@ -74,7 +90,7 @@ class WorkspaceTicketSerializer(TicketSerializer):
         fields = TicketSerializer.Meta.fields + (
             "branch",
             "counter",
-            "local_date",
+            "local_date", "journey_id", "assigned_staff_id", "advanced_operations",
         )
 
         read_only_fields = fields

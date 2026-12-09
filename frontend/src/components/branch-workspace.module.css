@@ -263,28 +263,3 @@
   font-variant-numeric: tabular-nums;
 }
 
-.clearSelection {
-  border: 0;
-  padding: 3px 2px;
-  background: transparent;
-  color: var(--teal);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.clearSelection:hover:not(:disabled) {
-  text-decoration: underline;
-}
-
-.clearSelection:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.clearSelection:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-}

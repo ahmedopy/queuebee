@@ -21,7 +21,7 @@ from queues.services import (
 )
 
 
-def get_counter_readiness(*, business_id, branch_id):
+def get_counter_readiness(*, business_id, branch_id, actor=None):
 
     counters = list(
         Counter.objects.filter(
@@ -88,6 +88,16 @@ def get_counter_readiness(*, business_id, branch_id):
         )
     )
 
+    from django.conf import settings
+    managed = getattr(settings,"QUEUEBEE_ENABLE_MANAGED_JOURNEYS",False)
+    managed_waiting = []
+    counter_objects = {}
+    if managed:
+        from .models import JourneyStage
+        managed_waiting = list(Ticket.objects.filter(business_id=business_id,branch_id=branch_id,
+            queue_date=today_dhaka(),status="WAITING",journey_stage__isnull=False).select_related("branch_service"))
+        counter_objects = {c.pk:c for c in Counter.objects.filter(business_id=business_id,branch_id=branch_id).select_related("branch")}
+
     result = {}
 
     for counter in counters:
@@ -101,6 +111,11 @@ def get_counter_readiness(*, business_id, branch_id):
             for offering_id in assigned
         )
 
+        if managed and managed_waiting:
+            from .journey_domain import routing_operator
+            relevant=[t for t in managed_waiting if t.branch_service_id in assigned]
+            waiting -= len(relevant)
+            waiting += sum(routing_operator(counter_objects[counter_id],t,actor,enforce_actor=actor is not None)[0] for t in relevant)
         occupied = counter_id in occupied_counters
 
         active = (
@@ -217,6 +232,7 @@ def with_counter_readiness(original_get):
             get_counter_readiness(
                 business_id=business_id,
                 branch_id=branch_id,
+                actor=request.user,
             )
         )
 

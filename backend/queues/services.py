@@ -32,15 +32,19 @@ def invalidate_queue(business_id):
     transaction.on_commit(lambda: cache.delete(f"queuebee:summary:{business_id}"))
 
 
-def add_event(ticket, prev, nxt, *, actor=None, reason="STATUS_CHANGED"):
+def add_event(ticket, prev, nxt, *, actor=None, reason="STATUS_CHANGED", detail=""):
     TicketEvent.objects.create(
         ticket=ticket,
         actor=actor,
         from_status=prev,
         to_status=nxt,
         reason=reason,
+        detail=detail,
     )
     invalidate_queue(ticket.business_id)
+    if nxt in ("COMPLETED", "CANCELLED", "NO_SHOW", "EXPIRED", "TERMINATED"):
+        from .journey_domain import on_ticket_terminal
+        on_ticket_terminal(ticket)
 
 
 def ensure_browser(request):
@@ -103,6 +107,7 @@ def join_queue(
     branch_service_id,
     browser_id,
     request_id,
+    journey_id=None,
 ):
     # Serialize admission with eligibility changes.
     lock_queue_configuration(business.pk)
@@ -124,9 +129,20 @@ def join_queue(
             "This request ID has already been used.",
         )
 
+    from .models import CustomerJourney
+    if CustomerJourney.objects.filter(branch_id=branch.pk, browser_session_id=browser_id, state__in=("ACTIVE", "BLOCKED")).exclude(pk=journey_id).exists():
+        fail("ACTIVE_JOURNEY_EXISTS", "This browser already has an active journey.")
+
+    # Re-read branch under the same business lock as lifecycle writes.
+    from businesses.models import Branch
+    from businesses.setup_domain import admission_allowed
+    branch = Branch.objects.get(pk=branch.pk)
     # Validate branch ownership and availability.
     if branch.business_id != business.id or not branch.is_active:
         raise ValidationError({"branch": "Invalid or inactive branch."})
+
+    if not admission_allowed(branch):
+        fail("BRANCH_NOT_ACCEPTING", "This branch is not accepting new tickets.")
 
     try:
         offering = (
@@ -150,6 +166,17 @@ def join_queue(
             "This service is not accepting new tickets.",
         )
 
+    # Apply the configured admission policy to legacy joins as well.
+    # Managed stages already run their own admission/appointment checks.
+    if journey_id is None:
+        from businesses.models import OfferingResourceRequirement
+        if OfferingResourceRequirement.objects.filter(offering=offering).exists():
+            fail("MANAGED_JOURNEY_REQUIRED", "This service requires a managed resource assignment.")
+        from .journey_domain import admission_policy_conflict
+        conflict = admission_policy_conflict(offering)
+        if conflict:
+            fail(*conflict)
+
     # Do not issue a new ticket unless at least one
     # active counter is configured to serve the offering.
     #
@@ -162,7 +189,7 @@ def join_queue(
         business_id=business.id,
     ).filter(
         branch_service_id=offering.id,
-    ).exists()
+    ).exclude(counter__counterprofile__dedicated=True).exists()
 
     if not has_eligible_counter:
         fail(
@@ -239,7 +266,8 @@ def join_queue(
 
 
 @transaction.atomic
-def call_next(counter, actor):
+def call_next(counter, actor, *, ticket_id=None, specific_reason=None):
+    lock_queue_configuration(counter.business_id)
     counter = (
         Counter.objects
         .select_for_update()
@@ -273,7 +301,7 @@ def call_next(counter, actor):
         branch_service__service__business_id=counter.business_id,
     ).values_list("branch_service_id", flat=True)
 
-    ticket = (
+    waiting = (
         Ticket.objects
         .select_for_update()
         .filter(
@@ -286,8 +314,22 @@ def call_next(counter, actor):
             status=Ticket.Status.WAITING,
         )
         .order_by("created_at", "id")
-        .first()
     )
+
+    if ticket_id is not None:
+        if not specific_reason:
+            raise ValidationError("Specific calling requires a reason.")
+        waiting=waiting.filter(pk=ticket_id)
+    from .journey_domain import select_operator
+    from .models import JourneyStage
+    ticket = None
+    assigned = None
+    for candidate in waiting.iterator(chunk_size=100):
+        allowed, member = select_operator(counter, candidate, actor)
+        from .appointments import protects_call
+        if allowed and not protects_call(counter,candidate,member):
+            ticket, assigned = candidate, member
+            break
 
     if ticket is None:
         fail(
@@ -300,12 +342,16 @@ def call_next(counter, actor):
     ticket.called_at = timezone.now()
     ticket.save(update_fields=["status", "counter", "called_at"])
 
+    if assigned is not None:
+        JourneyStage.objects.filter(ticket=ticket).update(assigned_staff=assigned)
+
     add_event(
         ticket,
         Ticket.Status.WAITING,
         Ticket.Status.CALLED,
         actor=actor,
-        reason="CALLED",
+        reason="SPECIFIC_CALL" if ticket_id is not None else "CALLED",
+        detail=specific_reason or "",
     )
 
     return ticket
@@ -313,6 +359,7 @@ def call_next(counter, actor):
 
 @transaction.atomic
 def transition_ticket(ticket_id, next_status, *, actor=None, browser_id=None):
+    lock_queue_configuration(Ticket.objects.values_list("business_id", flat=True).get(pk=ticket_id))
     ticket = Ticket.objects.select_for_update().select_related("counter").get(pk=ticket_id)
     paths = {
         Ticket.Status.WAITING: (Ticket.Status.CANCELLED,),
@@ -323,8 +370,20 @@ def transition_ticket(ticket_id, next_status, *, actor=None, browser_id=None):
         fail("INVALID_TRANSITION", f"Cannot change {ticket.status} to {next_status}.")
     if next_status == Ticket.Status.CANCELLED and ticket.browser_session_id != browser_id:
         raise PermissionDenied("Only the original browser can cancel this ticket.")
-    if next_status == Ticket.Status.SERVING and ticket.called_at and ticket.called_at + timedelta(minutes=5) <= timezone.now():
-        fail("CALL_TIMED_OUT", "The call has timed out; it must be marked no-show.")
+    if next_status in (Ticket.Status.SERVING, Ticket.Status.COMPLETED, Ticket.Status.NO_SHOW):
+        from .journey_domain import assert_stage_operator
+        assert_stage_operator(ticket, actor, starting=next_status == Ticket.Status.SERVING)
+    if next_status == Ticket.Status.SERVING and ticket.called_at:
+        from .journey_domain import policy_for
+        minutes = policy_for(ticket.branch, ticket.branch_service)[1].get("timeout", 5)
+        if ticket.called_at + timedelta(minutes=minutes) <= timezone.now():
+            fail("CALL_TIMED_OUT", "The call has timed out; it must be marked no-show.")
+    if next_status == Ticket.Status.SERVING:
+        from .appointments import protects_call
+        from .models import JourneyStage
+        stage=JourneyStage.objects.filter(ticket=ticket).select_related("assigned_staff").first()
+        if ticket.counter_id and protects_call(ticket.counter,ticket,stage.assigned_staff if stage else None):
+            fail("RESERVED_CAPACITY","The reserved interval conflicts with starting this service now.")
     before = ticket.status
     now = timezone.now()
     ticket.status = next_status

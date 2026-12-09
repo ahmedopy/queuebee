@@ -1,11 +1,13 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useWorkspace } from './auth-context';
 import { Activity, ArrowLeft, CheckCheck, Clock3, PhoneCall } from 'lucide-react';
-import { Button, Panel, Pagination, StatCard, StatusPill, TableWrap } from '@/components/ui';
+import { Button, Modal, Panel, Pagination, StatCard, StatusPill, TableWrap } from '@/components/ui';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from '@/components/bulk-selection';
 import { selectionStatus } from '@/lib/selection.mjs';
 import { dateDisplay, statusLabel, timeDisplay, todayDhaka } from '@/lib/format.mjs';
@@ -21,6 +23,7 @@ import {
   ticketToken,
 } from '@/lib/queue-presentation.mjs';
 import QueueTicketActions from './queue-ticket-actions';
+import LiveQueueAction, {liveActions,LIVE_LABELS} from './live-queue-action';
 import styles from './queue-operations.module.css';
 
 const QueueExceptionPreview = dynamic(() => import('./queue-exception-preview'));
@@ -29,6 +32,7 @@ const GROUP_LABELS = {
   WAITING: 'Waiting room',
   CALLED: 'Called tickets',
   SERVING: 'In service',
+  HOLD: 'On hold',
 };
 
 function TicketDetail({
@@ -40,6 +44,8 @@ function TicketDetail({
   act,
   onBack,
   onPreview,
+  onLive,
+  manager,
 }) {
   const counter = counters.find((row) => String(row.id) === String(ticket.counter));
   const times = [
@@ -63,7 +69,7 @@ function TicketDetail({
             ['Service', ticketService(ticket)],
             ['Branch', branch.name],
             ['Counter', counter?.label || (ticket.counter_number ? `Counter ${ticket.counter_number}` : 'Not assigned')],
-            ['Assigned operator', 'Not available in current data'],
+            ['Assigned operator', ticket.assigned_staff_id ? `Staff ${ticket.assigned_staff_id}` : 'Not assigned / unavailable'],
             ['Queue date', ticket.local_date || '—'],
             ['Waiting estimate', 'Unknown'],
             ['Estimated service duration', 'Unknown'],
@@ -76,7 +82,8 @@ function TicketDetail({
           ))}
           <div className={styles.actions}>
             <QueueTicketActions ticket={ticket} canEdit={canEdit} busy={busy} act={act} />
-            {canEdit && previewActions(ticket).map((action) => (
+            {canEdit&&ticket.advanced_operations&&liveActions(ticket,manager).map(action=><Button key={action} size="sm" variant="outline" disabled={!!busy} onClick={()=>onLive(action,[ticket])}>{LIVE_LABELS[action]}</Button>)}
+            {canEdit && !ticket.advanced_operations && previewActions(ticket).map((action) => (
               <Button
                 key={action}
                 size="sm"
@@ -117,10 +124,12 @@ export default function QueueOperations({
   canEdit,
   busy,
   act,
+  onRefresh,
   stale,
   renderCounters,
 }) {
-  const { can } = useWorkspace();
+  const { can,business } = useWorkspace();
+  const manager=role==='OWNER'||role==='MANAGER';
   const [mode, setMode] = useState('table');
   const [status, setStatus] = useState('WAITING');
   const [service, setService] = useState('');
@@ -129,14 +138,18 @@ export default function QueueOperations({
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [live,setLive]=useState(null);
+  const advanced=tickets.some(t=>t.advanced_operations===true);
   const counts = queueCounts(tickets, todayDhaka());
-  const activeTickets = ACTIVE_QUEUE_STATES.flatMap((key) => groups[key]);
+  const activeStates=advanced?[...ACTIVE_QUEUE_STATES,'HOLD']:ACTIVE_QUEUE_STATES;
+  counts.HOLD=groups.HOLD?.length||0;
+  const activeTickets = activeStates.flatMap((key) => groups[key]||[]);
   const services = [...new Set(activeTickets.map(ticketService))].sort();
   const filters = { status, service, counter: counterFilter };
   const filtered = filterQueueTickets(activeTickets, filters);
-  const eligibleIds = canEdit && !stale
+  const eligibleIds = canEdit && !stale && (!advanced||manager)
     ? filtered
-      .filter((ticket) => ['WAITING', 'CALLED'].includes(ticket.status))
+      .filter((ticket) => (advanced&&manager?['WAITING','CALLED','HOLD']:['WAITING','CALLED']).includes(ticket.status))
       .map((ticket) => ticket.id)
     : [];
   const scope = JSON.stringify([branch.id, status, service, counterFilter, mode, focus, canEdit, stale]);
@@ -180,6 +193,15 @@ export default function QueueOperations({
     });
   }
 
+  function openLive(action,rows){if(freshEdit&&!busy)setLive({action,ids:rows.map(t=>String(t.id)),scope});}
+  const liveRows=live?.scope===scope?live.ids.map(id=>tickets.find(t=>String(t.id)===id)).filter(Boolean):[];
+  function bulkActions(){
+    if(advanced&&manager){
+      const rows=selection.selected.map(id=>tickets.find(t=>String(t.id)===String(id))).filter(Boolean);
+      return ['hold','resume','cancel','return'].filter(action=>rows.length&&rows.every(row=>liveActions(row,manager).includes(action))).map(action=>({label:LIVE_LABELS[action],onSelect:()=>openLive(action,rows)}));
+    }
+    return ['transfer','hold','cancel'].map(action=>({label:`${PREVIEW_LABELS[action]} · Preview`,onSelect:()=>openPreview(action)}));
+  }
   const validPreview = freshEdit && preview?.scope === scope ? preview : null;
   let impact = null;
   if (validPreview?.single) {
@@ -237,7 +259,8 @@ export default function QueueOperations({
           Showing last known queue data. Refresh before using new operational previews.
         </p>
       )}
-      {detail ? (
+      {detail && !validPreview && (
+        <Modal open wide title={`Ticket ${ticketToken(detail)}`} onClose={closeDetail}>
         <TicketDetail
           ticket={detail}
           branch={branch}
@@ -247,10 +270,13 @@ export default function QueueOperations({
           act={act}
           onBack={closeDetail}
           onPreview={openPreview}
+          onLive={openLive}
+          manager={manager}
         />
-      ) : (
+        </Modal>
+      )}
         <>
-          {detailId && <p className={styles.meta}>That ticket is no longer in the loaded snapshot.</p>}
+          {detailId && !detail && <p className={styles.meta}>That ticket is no longer in the loaded snapshot.</p>}
           <div className={styles.toolbar}>
             <strong>{role === 'STAFF' ? 'Counter focus · Operator workspace' : role === 'MANAGER' ? 'Floor manager · Branch operations' : role === 'OWNER' ? 'Business operations' : 'Queue operations'}</strong>
             {role === 'STAFF' ? <span className={styles.meta}>Select an authorized counter. Staff assignment, shifts and availability are not available.</span> : <div className={styles.actions}>
@@ -340,7 +366,7 @@ export default function QueueOperations({
                     onChange={(event) => changeFilter(setStatus, event.target.value)}
                   >
                     <option value="">All active ({activeTickets.length})</option>
-                    {ACTIVE_QUEUE_STATES.map((key) => (
+                    {activeStates.map((key) => (
                       <option key={key} value={key}>{statusLabel(key)} ({counts[key]})</option>
                     ))}
                   </select>
@@ -385,10 +411,7 @@ export default function QueueOperations({
                       selection={selection}
                       allowLoaded
                       disabled={!!busy}
-                      actions={['transfer', 'hold', 'cancel'].map((action) => ({
-                        label: `${PREVIEW_LABELS[action]} · Preview`,
-                        onSelect: () => openPreview(action),
-                      }))}
+                      actions={bulkActions()}
                     />
                   </div>
                 )}
@@ -416,10 +439,7 @@ export default function QueueOperations({
                               selection={selection}
                               disabled={!!busy}
                               allowLoaded
-                              actions={['transfer', 'hold', 'cancel'].map((action) => ({
-                                label: `${PREVIEW_LABELS[action]} · Preview`,
-                                onSelect: () => openPreview(action),
-                              }))}
+                              actions={bulkActions()}
                             />
                           ) : 'Actions'}
                         </th>
@@ -427,7 +447,10 @@ export default function QueueOperations({
                     </thead>
                     <tbody>
                       {pageRows.map((ticket) => (
-                        <tr key={ticket.id}>
+                        <tr
+                          key={ticket.id}
+                          {...rowActivationProps(() => setDetailId(String(ticket.id)), `View ticket ${ticketToken(ticket)}`)}
+                        >
                           {freshEdit && <td>{renderCheckbox(ticket)}</td>}
                           <td>
                             {tokenLink(ticket)}
@@ -460,7 +483,7 @@ export default function QueueOperations({
                   </TableWrap>
                 ) : (
                   <div className="queue-columns">
-                    {ACTIVE_QUEUE_STATES.filter((key) => !status || key === status).map((key) => (
+                    {activeStates.filter((key) => !status || key === status).map((key) => (
                       <section key={key} className={`queue-column is-${key.toLowerCase()}`}>
                         <div className="queue-column-head">
                           <strong>{GROUP_LABELS[key]}</strong>
@@ -498,7 +521,9 @@ export default function QueueOperations({
             </div>
           </div>
         </>
-      )}
+      {freshEdit&&live&&liveRows.length===live.ids.length&&live.scope===scope&&<LiveQueueAction
+        key={JSON.stringify([live.action,live.ids,liveRows.map(t=>t.status)])} action={live.action} rows={liveRows}
+        manager={manager} counters={counters} businessId={business.id} branchId={branch.id} onClose={()=>setLive(null)} onRefresh={onRefresh}/>}
       {validPreview && impact && (
         <QueueExceptionPreview
           key={JSON.stringify([

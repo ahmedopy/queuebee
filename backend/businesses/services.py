@@ -2,7 +2,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from accounts.models import Membership
-from .models import Business, Counter, SaaSPlan, Subscription, new_business_code
+from .models import Business, Branch, Counter, SaaSPlan, Subscription, new_business_code
 from accounts.rbac_services import seed_system_roles
 
 
@@ -15,7 +15,7 @@ def active_plan(plan_code):
 
 def usage(business):
     return {
-        "branches": 1,  # MVP is deliberately single-location
+        "branches": Branch.objects.filter(business=business, is_active=True).count(),
         "counters": Counter.objects.filter(business=business, is_active=True).count(),
         "members": Membership.objects.filter(business=business, is_active=True).count(),
     }

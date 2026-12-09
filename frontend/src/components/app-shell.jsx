@@ -22,6 +22,7 @@ import {
   Settings2,
   Users,
   Layers3,
+  Star,
 } from 'lucide-react';
 
 import Brand from './brand';
@@ -40,6 +41,7 @@ const NAV = [
   { href: '/app/queue', label: 'Live queue', icon: Activity, page: 'queue' },
   { href: '/app/branches', label: 'Branches', icon: Building2, page: 'branches' },
   { href: '/app/services', label: 'Services', icon: Layers3, page: 'services' },
+  { href: '/app/bonus-reviews', label: 'Bonus & reviews', icon: Star, page: 'services', exact: true },
   { href: '/app/counters', label: 'Counters', icon: ClipboardList, page: 'counters' },
   { href: '/app/staff', label: 'Team members', icon: Users, page: 'team' },
   { href: '/app/reports', label: 'Reports', icon: BarChart3, page: 'reports' },

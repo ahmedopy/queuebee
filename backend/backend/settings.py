@@ -118,3 +118,25 @@ if DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3":
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(BASE_DIR) / "media"
+
+# Explicit rollout of the managed journey UI; the existing QR flow remains the default.
+QUEUEBEE_ENABLE_MANAGED_JOURNEYS = os.getenv("QUEUEBEE_ENABLE_MANAGED_JOURNEYS", "false").lower() == "true"
+
+
+# Explicitly configured SMS delivery adapter and stable, separate HMAC key.
+# Do not expose either secret in frontend or source archives.
+QUEUEBEE_OTP_SENDER = os.getenv("QUEUEBEE_OTP_SENDER", "")
+QUEUEBEE_IDENTITY_KEY = os.getenv("QUEUEBEE_IDENTITY_KEY", "")
+
+# Remote admission requires a configured proof verifier, not untrusted browser coordinates.
+QUEUEBEE_LOCATION_VERIFIER = os.getenv("QUEUEBEE_LOCATION_VERIFIER", "")
+QUEUEBEE_REMOTE_ARRIVAL_RADIUS_METRES = os.getenv("QUEUEBEE_REMOTE_ARRIVAL_RADIUS_METRES", "")
+
+CELERY_BEAT_SCHEDULE["queuebee-remote-arrivals"] = {"task":"queues.tasks.expire_remote_arrivals","schedule":60}
+QUEUEBEE_TRAVEL_ESTIMATOR = os.getenv("QUEUEBEE_TRAVEL_ESTIMATOR", "")
+
+
+# Explicit manual receipt recording, not a payment gateway.
+QUEUEBEE_ENABLE_MANUAL_PAYMENTS = os.getenv("QUEUEBEE_ENABLE_MANUAL_PAYMENTS", "false").lower() == "true"
+CELERY_BEAT_SCHEDULE["queuebee-appointments"] = {"task":"queues.tasks.expire_appointment_reservations","schedule":60}
+CELERY_BEAT_SCHEDULE["queuebee-appointment-reminders"] = {"task":"queues.tasks.appointment_reminders","schedule":60}

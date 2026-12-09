@@ -4,7 +4,7 @@ import { ErrorAlert, toastError } from '@/components/error-toast';
 import { useRef, useState } from 'react';
 import { Button, Field, Modal, Pagination, TableWrap } from '@/components/ui';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from './bulk-selection';
-import { IMPORT_ENTITIES, validateImportRows } from '@/lib/branch-policy.mjs';
+import { IMPORT_ENTITIES, validateImportRows, validateStagedImport } from '@/lib/branch-policy.mjs';
 import styles from './branch-policy.module.css';
 const CLONE_OPTIONS = ['Branch operating hours and holidays', 'Service offerings and settings', 'Counter definitions and eligibility', 'Capacity and admission defaults', 'Branding and visibility settings'];
 const PAGE_SIZE = 10;
@@ -16,6 +16,8 @@ export default function BranchCreatePreview({
   const [entity, setEntity] = useState('Branches');
   const [text, setText] = useState('name,slug,address\nNew branch,new-branch,"Road 1, Dhaka"');
   const [records, setRecords] = useState([]);
+  const [staged, setStaged] = useState({});
+  const stagedReview = validateStagedImport(staged, { branches });
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const fileGeneration = useRef(0);
@@ -129,7 +131,21 @@ export default function BranchCreatePreview({
         }}
         />
       </Field>
-      <Button size="sm" disabled={readingFile} onClick={inspect}>Validate CSV preview</Button>
+      <div className={styles.actions}>
+        <Button size="sm" disabled={readingFile} onClick={inspect}>Validate CSV preview</Button>
+        <Button size="sm" variant="outline" disabled={readingFile || !text.trim()} onClick={() => setStaged(old => ({ ...old, [entity]: text }))}>Stage CSV entity for linked review</Button>
+      </div>
+      {Object.keys(staged).length > 0 && <div className={styles.note}>
+        <strong>Linked CSV review · local only</strong>
+        <p>Staged entities are checked together. References absent from the local snapshot still require backend validation.</p>
+        {Object.entries(stagedReview).map(([kind, result]) => <div key={kind} className={styles.actions}>
+          <span>{kind}: {result.error || `${result.rows.filter(row => !row.errors.length).length} valid · ${result.rows.filter(row => row.errors.length).length} invalid`}</span>
+          <Button size="sm" variant="outline" onClick={() => {
+            setEntity(kind); setText(staged[kind]); setRecords(result.rows); setError(result.error || ''); setPage(1); setReview(false); setRevision(old => old + 1);
+          }}>View linked results</Button>
+          <Button size="sm" variant="outline" onClick={() => setStaged(old => Object.fromEntries(Object.entries(old).filter(([key]) => key !== kind)))}>Remove staged entity</Button>
+        </div>)}
+      </div>}
       {error && <ErrorAlert message={error} className={styles.note}>{error}</ErrorAlert>}
       {records.length > 0 && <>
         <div className={styles.toolbar}>

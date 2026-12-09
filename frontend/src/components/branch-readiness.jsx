@@ -6,11 +6,13 @@ import { CheckCircle2, Circle, HelpCircle } from 'lucide-react';
 import { useWorkspace } from '@/components/auth-context';
 import { Button, ErrorNotice, Panel } from '@/components/ui';
 import { useLive } from '@/hooks/use-live';
-import { apiAll } from '@/lib/api';
+import { api } from '@/lib/api';
+import { readCompleteConfiguration } from '@/lib/complete-configuration.mjs';
 import { getAuthorizedBranches } from '@/lib/branch-access';
 import { assignedToBranch } from './branch-resources';
 import { granularConfigurationChecks } from '@/lib/branch-policy.mjs';
 import styles from './branch-policy.module.css';
+import { emptyTestQueue, testQueueAction, testQueueReview } from '@/lib/test-queue-preview.mjs';
 export default function BranchReadiness() {
   const {
     business,
@@ -85,11 +87,11 @@ function Checklist({
       business: business.id
     };
     const reads = {
-      services: servicesAllowed ? apiAll('/services/', params) : null,
-      offerings: servicesAllowed ? apiAll('/branch-services/', params) : null,
-      counters: countersAllowed ? apiAll('/counters/', params) : null,
-      mappings: mappingsAllowed ? apiAll('/counter-services/', params) : null,
-      members: teamAllowed ? apiAll('/memberships/', params) : null
+      services: servicesAllowed ? readCompleteConfiguration(api, '/services/', params) : null,
+      offerings: servicesAllowed ? readCompleteConfiguration(api, '/branch-services/', params) : null,
+      counters: countersAllowed ? readCompleteConfiguration(api, '/counters/', params) : null,
+      mappings: mappingsAllowed ? readCompleteConfiguration(api, '/counter-services/', params) : null,
+      members: teamAllowed ? readCompleteConfiguration(api, '/memberships/', params) : null
     };
     const results = await Promise.allSettled(Object.values(reads));
     return Object.fromEntries(Object.keys(reads).map((key, index) => [key, results[index].status === 'fulfilled' ? results[index].value : null]));
@@ -139,6 +141,38 @@ function Checklist({
       </p>
       {next?.section && permitted(next.section) && <Link className="btn btn-primary btn-sm" href={href(next.section)}>Continue in branch workspace</Link>}
       <p className={styles.note}>QR validity, plan limits, admission rules, test queue separation and final launch readiness require authoritative backend validation.</p>
+      <IsolatedQueueTest checks={checks} />
     </Panel>
   </div>;
+}
+
+function IsolatedQueueTest({ checks }) {
+  const [sample, setSample] = useState(emptyTestQueue);
+  const [message, setMessage] = useState('');
+  const review = testQueueReview(sample, checks);
+  const occupied = sample.tickets.some(ticket => ['CALLED', 'SERVING'].includes(ticket.status));
+  function run(action, id) {
+    const next = testQueueAction(sample, action, id);
+    setMessage(next === sample ? 'Action blocked in isolated test.' : next.events.at(-1));
+    setSample(next);
+  }
+  return <details>
+    <summary>Isolated test queue & launch review · Preview only</summary>
+    <p className={styles.note}>Synthetic TEST tokens only. This does not verify real queue operations or authorize launch.</p>
+    <div className="button-row">
+      <Button size="sm" disabled={sample.tickets.length >= 20} onClick={() => run('join')}>Join sample queue</Button>
+      <Button size="sm" variant="outline" disabled={occupied || !sample.tickets.some(ticket => ticket.status === 'WAITING')} onClick={() => run('call')}>Call next sample</Button>
+      <Button size="sm" variant="outline" onClick={() => { setSample(emptyTestQueue()); setMessage('Test reset.'); }}>Reset test</Button>
+    </div>
+    {sample.tickets.map(ticket => <div className={styles.row} key={ticket.id}>
+      <span>{ticket.id} · {ticket.status}</span>
+      <div className="button-row">
+        {(ticket.status === 'WAITING' ? ['cancel'] : ticket.status === 'CALLED' ? ['start', 'no-show'] : ticket.status === 'SERVING' ? ['complete'] : []).map(action => <Button size="sm" variant="outline" key={action} onClick={() => run(action, ticket.id)}>{action}</Button>)}
+      </div>
+    </div>)}
+    {message && <p role="status">{message}</p>}
+    <p className={styles.note}>Sample scenarios: {review.passed ? 'All exercised' : 'Incomplete'} ({sample.exercised.length}/6). Saved-record gates still not verified or incomplete: {review.missing.join(', ') || 'None reported'}.</p>
+    <p className={styles.note}>Actual launch unavailable. Backend approval required.</p>
+    <Button size="sm" disabled>Launch unavailable</Button>
+  </details>;
 }

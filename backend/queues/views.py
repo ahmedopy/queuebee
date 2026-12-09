@@ -1,4 +1,5 @@
 import uuid
+from django.conf import settings
 from django.utils import timezone
 from datetime import date
 from rest_framework.generics import GenericAPIView, ListAPIView
@@ -25,7 +26,7 @@ from .rbac_access import (
     scoped_ticket_queryset,
     scoped_day_queryset,
 )
-from businesses.models import Business, Branch, BranchService, Counter, Service
+from businesses.models import Business, Branch, BranchService, Counter, Service, CounterProfile
 from .models import Ticket, QueueDay
 from .serializers import (
     JoinSerializer,
@@ -33,7 +34,7 @@ from .serializers import (
     WorkspaceTicketSerializer,
 )
 from .services import (ensure_browser, join_queue, call_next, transition_ticket,
-                        today_dhaka, ticket_ahead, fail, add_event)
+                        today_dhaka, ticket_ahead, fail, add_event, lock_queue_configuration)
 from rest_framework import serializers as drf_serializers
 from .throttles import (
     PublicServicesThrottle,
@@ -64,7 +65,9 @@ class PublicServices(APIView):
         eligible_mappings = eligible_counter_mappings(
             branch_id=branch.id,
             business_id=branch.business_id,
-        )
+        ).exclude(counter__counterprofile__dedicated=True)
+        managed = getattr(settings, "QUEUEBEE_ENABLE_MANAGED_JOURNEYS", False) and CounterProfile.objects.filter(
+            counter__branch=branch,counter__business=branch.business,counter__is_active=True).exists()
 
         offerings = (
             BranchService.objects
@@ -85,6 +88,14 @@ class PublicServices(APIView):
             .order_by("id")
         )
 
+        from businesses.setup_domain import admission_allowed
+        if not admission_allowed(branch):
+            offerings = offerings.none()
+
+        if not managed:
+            from businesses.models import OfferingResourceRequirement
+            offerings = offerings.exclude(pk__in=OfferingResourceRequirement.objects.values("offering_id"))
+        from .journey_domain import admission_policy_conflict
         services = [
             {
                 "id": item.id,
@@ -95,6 +106,7 @@ class PublicServices(APIView):
                 "token_prefix": item.token_prefix,
             }
             for item in offerings
+            if not admission_policy_conflict(item)
         ]
 
         counters_open = eligible_mappings.filter(
@@ -117,6 +129,7 @@ class PublicServices(APIView):
             },
             "services": services,
             "counters_open": counters_open,
+            "managed_journeys": managed,
         })
 
 
@@ -138,6 +151,16 @@ class PublicJoin(APIView):
         serializer.is_valid(raise_exception=True)
 
         browser = ensure_browser(request)
+
+        # A configured managed branch must not let new legacy joins bypass
+        # authoritative pricing, staff, and managed admission policies.
+        if getattr(settings,"QUEUEBEE_ENABLE_MANAGED_JOURNEYS",False) and CounterProfile.objects.filter(
+                counter__branch=branch,counter__business=branch.business,counter__is_active=True).exists():
+            retry=Ticket.objects.filter(request_id=serializer.validated_data["request_id"],
+                business=branch.business,branch=branch,branch_service_id=serializer.validated_data["branch_service_id"],
+                browser_session_id=browser).exists()
+            if not retry:
+                fail("MANAGED_JOURNEY_REQUIRED","Use the configured customer journey to join this branch.")
 
         try:
             ticket, is_new = join_queue(
@@ -236,6 +259,9 @@ class QueueSummary(PrivateQueueMixin, APIView):
             ).count(),
         }
 
+        if getattr(settings,"QUEUEBEE_ENABLE_MANAGED_JOURNEYS",False) and branch_id is not None:
+            from .queue_metrics import managed_queue_counts
+            data["managed_queue_counts"]=managed_queue_counts(business_id,branch_id)
         return Response(data)
 
 
@@ -251,7 +277,7 @@ class TicketList(PrivateQueueMixin, ListAPIView):
         qs = (
             scoped_ticket_queryset(access, branch_id)
             .filter(business_id=business_id)
-            .select_related("service", "counter")
+            .select_related("service", "counter", "journey_stage")
             .order_by("-created_at", "-id")
         )
 
@@ -338,6 +364,7 @@ class CounterAction(PrivateQueueMixin, APIView):
                 action="edit",
             )
 
+            lock_queue_configuration(access.business_id)
             counter = get_object_or_404(
                 Counter.objects.select_for_update().select_related(
                     "branch"
@@ -399,6 +426,7 @@ class TicketAction(PrivateQueueMixin, APIView):
             action="edit",
         )
 
+        lock_queue_configuration(access.business_id)
         ticket = get_object_or_404(
             Ticket.objects.select_for_update(),
             pk=ticket_id,
@@ -477,9 +505,8 @@ class PublicDisplay(APIView):
             .select_related("counter")
             .filter(
                 branch=branch,
-                queue_date=today,
                 status__in=Ticket.COUNTER_OCCUPIED_STATUSES,
-            )
+            ).filter(Q(queue_date=today) | Q(status=Ticket.Status.SERVING))
             .order_by("called_at", "id")
         )
 
@@ -496,6 +523,7 @@ class PublicDisplay(APIView):
                 "token": ticket.display_token,
                 "state": ticket.status,
                 "counter": counter_name,
+                "call_event_id": ticket.events.filter(reason__in=["CALLED","RECALLED","SPECIFIC_CALL"]).order_by("-id").values_list("pk",flat=True).first(),
             })
 
         # Waiting tickets from this branch only.
@@ -528,6 +556,9 @@ class PublicDisplay(APIView):
             if len(tokens) < 5:
                 tokens.append(ticket.display_token)
 
+        from .models import TicketEvent
+        call_events=list(TicketEvent.objects.filter(ticket__business_id=branch.business_id,ticket__branch_id=branch.pk,
+            reason__in=["CALLED","RECALLED","SPECIFIC_CALL"]).order_by("-pk").values_list("pk",flat=True)[:100])
         return Response({
             "business": {
                 "name": branch.business.name,
@@ -537,6 +568,7 @@ class PublicDisplay(APIView):
                 "name": branch.name,
                 "slug": branch.slug,
             },
+            "call_events": [{"id":str(pk)} for pk in reversed(call_events)],
             "now_serving": now_serving,
             "up_next": list(grouped.values()),
             "updated_at": timezone.now().isoformat(),
@@ -602,6 +634,7 @@ class QueueDayListCreate(PrivateQueueMixin, GenericAPIView):
         require_queue_day_control(access)
 
         business_id = access.business_id
+        lock_queue_configuration(business_id)
 
         try:
             offering_id = int(
@@ -669,6 +702,7 @@ class QueueDayClose(PrivateQueueMixin, GenericAPIView):
         require_queue_day_control(access)
 
         business_id = access.business_id
+        lock_queue_configuration(business_id)
 
         day = get_object_or_404(
             QueueDay.objects.select_related(
@@ -718,6 +752,7 @@ class QueueDayClose(PrivateQueueMixin, GenericAPIView):
                 status__in=[
                     Ticket.Status.WAITING,
                     Ticket.Status.CALLED,
+                    Ticket.Status.HOLD,
                 ],
             )
             .order_by("id")

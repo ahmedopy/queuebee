@@ -27,11 +27,12 @@ import {
   Panel,
   StatCard,
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
 import { duration, todayDhaka } from '@/lib/format.mjs';
 import { useLive } from '@/hooks/use-live';
 
 const AnalyticsPreview = dynamic(() => import('@/components/analytics-preview'));
+const AnalyticsLive = dynamic(() => import('@/components/analytics-live'));
 
 export default function Reports() {
   const {
@@ -103,11 +104,9 @@ export default function Reports() {
   if (preview) {
     return (
       <>
-        <PageHeading title="Queue reports — preview" />
-        <AnalyticsPreview
-          key={`${id}:${branchAccessKey}`}
-          onBack={() => setPreview(false)}
-        />
+        <PageHeading title={DEMO_MODE ? "Queue reports — preview" : "Advanced analytics"} />
+        {DEMO_MODE ? <AnalyticsPreview key={`${id}:${branchAccessKey}`} onBack={() => setPreview(false)} /> :
+        <AnalyticsLive key={`${id}:${branchAccessKey}`} onBack={() => setPreview(false)} />}
       </>
     );
   }
@@ -230,7 +229,7 @@ export default function Reports() {
             variant="outline"
             onClick={() => setPreview(true)}
           >
-            Advanced analytics · Preview
+            {DEMO_MODE ? "Advanced analytics · Preview" : "Advanced analytics"}
           </Button>
         </div>
       </Panel>

@@ -18,6 +18,7 @@ import {
   Users
 } from 'lucide-react';
 import Brand from '@/components/brand';
+import ManagedJourneyJoin from '@/components/managed-journey-join';
 import { SelectionCheckbox } from '@/components/bulk-selection';
 import { Button, CopyButton, EmptyState, ErrorNotice, Notice, Panel } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -64,6 +65,7 @@ export default function PublicJoin() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(null);
   const { data, loading, error: loadError, refresh } = useLive(() => api(`/public/${b}/${branch}/services/`), [b, branch], 15000);
+  const managed = data?.managed_journeys === true;
   const services = Array.isArray(data) ? data : Array.isArray(data?.services) ? data.services : listResults(data);
   const scope = `${b}/${branch}`;
   const selectedIds = selected?.scope === scope
@@ -183,7 +185,7 @@ export default function PublicJoin() {
                     checked={chosenServices.length === services.length}
                     mixed={chosenServices.length > 0 && chosenServices.length < services.length}
                     disabled={busy}
-                    label="Select all available services"
+                    label={t("Select all available services")}
                     onChange={selectAllServices}
                   />
                   <span>{chosenServices.length === services.length ? t("Deselect all") : t("Select all services")}</span>
@@ -224,7 +226,8 @@ export default function PublicJoin() {
                     ))}
                   </ul>
                 ) : <p className={styles.muted}>{t("Select at least one service.")}</p>}
-                {chosenServices.length > 0 && (
+                {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${selectedIds.join(",")}`} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
+                {!managed && chosenServices.length > 0 && (
                   <fieldset className={styles.staffPreference} disabled={busy}>
                     <legend>{t("Staff preference")}</legend>
                     <div className={styles.options}>
@@ -274,7 +277,7 @@ export default function PublicJoin() {
                     )}
                   </fieldset>
                 )}
-                {chosenServices.length > 1 ? (
+                {!managed && <>{chosenServices.length > 1 ? (
                   <Notice tone="warning">
                     {t("Multiple services are selected. Joining them as one visit is not supported by the current server. Choose one service to join now.")}
                   </Notice>
@@ -287,7 +290,7 @@ export default function PublicJoin() {
                   size="lg"
                 >
                   {chosenServices.length > 1 ? t("Join selected services") : t("Join this queue")} <ArrowRight size={16} />
-                </Button>
+                </Button></>}
                 <p className={styles.centerNote}>{t("Free check-in · No sign-in · No personal details")}</p>
                 <CopyButton
                   value={typeof window !== 'undefined' ? window.location.href : ''}

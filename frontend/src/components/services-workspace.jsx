@@ -1,5 +1,7 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { BulkActions, SelectionCheckbox, useBulkSelection } from '@/components/bulk-selection';
@@ -21,7 +23,9 @@ import {
   TableWrap,
   Toggle,
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
+import { CatalogProfilesLive, PackagesLive } from '@/components/catalog-live';
+import LiveActivation from '@/components/live-activation';
 import { useLive } from '@/hooks/use-live';
 import { slugify } from '@/lib/format.mjs';
 import { selectionStatus } from '@/lib/selection.mjs';
@@ -456,27 +460,28 @@ function Services({ branchId }) {
             <button type="button" className={!packagesOpen ? 'active' : ''} aria-pressed={!packagesOpen}
               onClick={() => setPackagesOpen(false)}>Services</button>
             <button type="button" className={packagesOpen ? 'active' : ''} aria-pressed={packagesOpen}
-              onClick={() => { setPackagesOpen(true); setSelectedService(null); }}>Packages & offers · Preview</button>
+              onClick={() => { setPackagesOpen(true); setSelectedService(null); }}>{DEMO_MODE ? "Packages & offers · Preview" : "Packages & offers"}</button>
           </div>
-          {!packagesOpen && !selectedService && <div className={styles.toolbarControls}>
-            <SearchField value={search} onChange={setSearch} placeholder="Search services…" />
-            {!branchId && <select className="filter-select" aria-label="Filter by branch" value={branchFilter}
-              onChange={(event) => setBranchFilter(event.target.value)}>
-              <option value="">All authorized branches</option>
-              {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>}
-            <select className="filter-select" aria-label="Filter by status" value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
-            </select>
-            {canEditService && !branchId && <Button size="sm" icon={Plus} onClick={() => openServiceForm()}>Add service</Button>}
-            {branchId && canManageRelationships && <Button size="sm" icon={Plus} disabled={!addableServices.length} onClick={openAddExistingService}>Add existing service</Button>}
-            {(search || (!branchId && branchFilter) || statusFilter) && <Button type="button" size="sm" variant="outline" onClick={clearFilters}>Clear filters</Button>}
-          </div>}
+          {!packagesOpen && !selectedService && (
+            <div className="record-toolbar">
+              <SearchField value={search} onChange={setSearch} placeholder="Search services…" />
+              {!branchId && <select className="filter-select" aria-label="Filter by branch" value={branchFilter}
+                onChange={(event) => setBranchFilter(event.target.value)}>
+                <option value="">All authorized branches</option>
+                {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>}
+              <select className="filter-select" aria-label="Filter by status" value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+              </select>
+              {canEditService && !branchId && <Button size="sm" icon={Plus} onClick={() => openServiceForm()}>Add service</Button>}
+              {branchId && canManageRelationships && <Button size="sm" icon={Plus} disabled={!addableServices.length} onClick={openAddExistingService}>Add existing service</Button>}
+            </div>
+          )}
         </div>
 
         {packagesOpen ? (
-          <ServicePreviews canEdit={canEditService} branchContext={branchId ? branchById(branchId)?.name || 'Unmatched branch' : null} />
+          DEMO_MODE ? <ServicePreviews canEdit={canEditService} branchContext={branchId ? branchById(branchId)?.name || 'Unmatched branch' : null} /> : <PackagesLive branches={branches} services={services} branchId={branchId} canEdit={canEditService && globalAccess && !branchId} />
         ) : selectedService && detail ? (
           <div className={styles.serviceDetail}>
             <div className={styles.detailHeader}>
@@ -497,7 +502,7 @@ function Services({ branchId }) {
               <div><span>Authorized branches</span><strong>{detailBranches.length || '—'}</strong></div>
               <div><span>Branch offerings saved</span><strong>{configuredBranchCount} / {detailBranches.length || 0}</strong></div>
               <div><span>Eligible counters</span><strong>{activeMappingCount ?? '—'}</strong></div>
-              <div><span>Category / subcategory</span><strong>Not configured · Preview only</strong></div>
+              <div><span>Category / subcategory</span><strong>{DEMO_MODE ? "Not configured · Preview only" : "See advanced settings"}</strong></div>
             </div>
 
             <div className={styles.stageSummary}>
@@ -598,8 +603,8 @@ function Services({ branchId }) {
             </section>
 
             <details className={styles.advancedSection} open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-              <summary>Advanced service settings <span className={styles.previewLabel}>PREVIEW ONLY</span></summary>
-              <ServiceAdvancedPreview key={detail.id} canEdit={branchId ? canManageRelationships : canEditService} branchName={branchId ? branchById(branchId)?.name : null} />
+              <summary>Advanced service settings {DEMO_MODE && <span className={styles.previewLabel}>PREVIEW ONLY</span>}</summary>
+              {DEMO_MODE ? <ServiceAdvancedPreview key={`${business?.id}:${detail.id}:${branchId || "global"}`} businessId={business?.id} serviceId={detail.id} branchId={branchId} canEdit={branchId ? canManageRelationships : canEditService} branchName={branchId ? branchById(branchId)?.name : null} /> : <CatalogProfilesLive key={`${business?.id}:${detail.id}:${branchId || "global"}`} serviceId={detail.id} offerings={detailOfferings} branches={branches} canEdit={branchId ? canManageRelationships : canEditService} globalAccess={globalAccess&&!branchId} />}
             </details>
           </div>
         ) : (
@@ -610,8 +615,8 @@ function Services({ branchId }) {
                 : 'Services are shared master records. Branch availability and counter eligibility are configured from each service.'}</div>
               {canSelectServices && selection.selected.length > 0 && <BulkActions selection={selection} allowLoaded actions={[
                 ...(canEditService ? [
-                  { label: 'Activate selected · Preview', onSelect: () => setBulkAction('Activate') },
-                  { label: 'Deactivate selected · Preview', onSelect: () => setBulkAction('Deactivate') },
+                  { label: DEMO_MODE ? 'Activate selected · Preview' : 'Activate selected', onSelect: () => setBulkAction('Activate') },
+                  { label: DEMO_MODE ? 'Deactivate selected · Preview' : 'Deactivate selected', onSelect: () => setBulkAction('Deactivate') },
                 ] : []),
                 ...(canDeleteService ? [{ label: 'Delete selected · Preview', onSelect: () => setBulkAction('Delete') }] : []),
               ]} />}
@@ -636,7 +641,19 @@ function Services({ branchId }) {
                   const contextOffering = branchId ? offeringFor(item.id, branchId) : null;
                   const relevantOfferings = branchId ? [contextOffering].filter(Boolean) : serviceOfferings;
                   const eligibleCount = eligibilityComplete ? activeCounterMappingCount(item, relevantOfferings, data.mappings, counters) : null;
-                  return <tr key={item.id} className={selection.has(item.id) ? styles.selectedRow : undefined}>
+                  return <tr
+                    key={item.id}
+                    className={selection.has(item.id) ? styles.selectedRow : undefined}
+                    {...rowActivationProps(
+                      canEditService
+                        ? () => openServiceForm(item)
+                        : branchId && canManageRelationships && contextOffering &&
+                          typeof contextOffering.is_active === 'boolean' && !relationshipBusy[`offering:${branchId}`]
+                          ? () => openOfferingForm(branchId, item.id, contextOffering)
+                          : null,
+                      `Edit ${item.name}`,
+                    )}
+                  >
                     {canSelectServices && <td className={styles.selectionCell}><SelectionCheckbox checked={selection.has(item.id)} onChange={(checked) => selection.toggle(item.id, checked)} label={`Select ${item.name}`} /></td>}
                     <td><button type="button" className={styles.detailLink} onClick={() => showService(item.id)}>{item.name}</button><small className="cell-sub">/{item.slug || '—'} · {item.description || 'No description'}</small></td>
                     {branchId ? <><td><strong className="token-mono">{contextOffering?.token_prefix || '—'}</strong></td><td><div className={styles.badges}><span className={styles.badge}>{eligibleCount ?? '—'} usable</span>{mappings.filter((mapping) => contextOffering && String(mapping.branch_service) === String(contextOffering.id) && mappingAvailability(contextOffering, counterById(mapping.counter), mapping, item) === 'Assigned').map((mapping) => <span className={styles.badge} key={mapping.id}>{counterById(mapping.counter)?.label || `Counter ${counterById(mapping.counter)?.number || '—'}`}</span>)}</div></td></> : <><td><div className={styles.badges}>{serviceOfferings.length ? serviceOfferings.map((offering) => <span key={offering.id} className={styles.badge}>{branchById(offering.branch)?.name || 'Authorized branch'}{offeringAvailability(item, offering) === 'Offered' ? '' : ` · ${offeringAvailability(item, offering)}`}</span>) : <span className={styles.muted}>Not offered</span>}</div></td><td className="numeric-cell">{eligibleCount ?? '—'}</td></>}
@@ -658,7 +675,10 @@ function Services({ branchId }) {
         )}
       </Panel>
 
-      {canSelectServices && !!selection.selected.length && <Modal open={!!bulkAction} onClose={() => setBulkAction('')} title={`${bulkAction} selected · Preview`}>
+      {canSelectServices && !!selection.selected.length && !DEMO_MODE && role !== 'STAFF' && ['Activate','Deactivate'].includes(bulkAction) && <LiveActivation
+        key={JSON.stringify([bulkAction,selection.selected])} kind="services" ids={selection.selected} isActive={bulkAction==='Activate'} businessId={businessId}
+        onClose={()=>setBulkAction('')} onApplied={async()=>{setBulkAction('');selection.clear();await refresh();}}/>}
+      {canSelectServices && !!selection.selected.length && (DEMO_MODE || role === 'STAFF' || !['Activate','Deactivate'].includes(bulkAction)) && <Modal open={!!bulkAction} onClose={() => setBulkAction('')} title={`${bulkAction} selected · Preview`}>
         <div className={styles.bulkPreview}>
           <div><span>Action</span><strong>{bulkAction} services</strong></div>
           <div><span>Scope</span><strong>{branchFilter ? branchById(branchFilter)?.name || 'Selected authorized branch' : 'All authorized branches'} · Current filters</strong></div>

@@ -158,8 +158,9 @@ export function granularConfigurationChecks(input) {
     ...checks.slice(0, 2),
     item('Location / contact', null, 'settings', branch.address ? 'Address saved; contact not verified' : 'Location and contact not verified'),
     item('Timezone & operating hours', null, 'settings', 'Persisted policy unavailable'),
+    item('Holiday exceptions', null, 'settings', 'Persisted holiday policy unavailable'),
     ...checks.slice(2, 5),
-    { ...checks[5], label: 'Authorized branch operator' },
+    { ...checks[5], label: 'Authorized branch operator', value: input.members?.some(member => member.is_active === true) ? true : input.members?.every(member => member.is_active === false) ? false : null },
     item('Branch QR validation', null, 'overview', 'Generated URL must be verified'),
     item('Subscription limits', null, 'plan', 'Authoritative usage required'),
     item('Sample queue test', null, 'queue', 'Isolated test-queue capability required'),
@@ -254,10 +255,74 @@ export function validateImportRows(entity, text, references = {}) {
   });
 }
 
-export const SAMPLE_BUSINESS_DEFAULTS = Object.freeze({ hours: '09:00', closes: '20:00', timeout: '5' });
+export const SAMPLE_BUSINESS_DEFAULTS = Object.freeze({
+  hours: '09:00', closes: '20:00', timeout: '5', timezone: 'Asia/Dhaka',
+  visibility: 'public', capacity: '30', closing: 'finish', remote: false,
+  distance: '2', arrival: '15', remoteLimit: '10',
+});
+export const BRANCH_POLICY_KEYS = ['timezone', 'visibility', 'capacity', 'timeout', 'closing', 'remote', 'distance', 'arrival', 'remoteLimit'];
+export function branchPreviewDefaults(shared) {
+  return Object.fromEntries(BRANCH_POLICY_KEYS.map(key => [key, shared[key] ?? SAMPLE_BUSINESS_DEFAULTS[key]]));
+}
+export function branchSyncReview(branches, selected, groups, current, proposed, drafts) {
+  const selectedIds = new Set(selected.map(String));
+  return branches.flatMap(branch => groups.map(group => {
+    const draft = drafts[String(branch.id)] || {};
+    const override = group === 'hours' ? draft.scheduleOverride === true : draft.overrides?.[group] === true;
+    const before = group === 'hours'
+      ? override ? draft.hours : inheritedSampleHours(current)
+      : override ? draft.policy?.[group] : branchPreviewDefaults(current)[group];
+    const after = group === 'hours' ? inheritedSampleHours(proposed) : branchPreviewDefaults(proposed)[group];
+    return { branchId: String(branch.id), group, before, after,
+      state: !selectedIds.has(String(branch.id)) ? 'Skipped · not selected' : override ? 'Skipped · explicit branch override' : 'Eligible · sample only' };
+  }));
+}
+
 export function inheritedSampleHours(defaults) {
   return exampleHours().map(row => ({ ...row, from: defaults.hours, to: defaults.closes, last: defaults.closes }));
 }
 export function effectiveSampleSetting(defaultValue, overrideValue, overridden) {
   return overridden === true ? overrideValue : defaultValue;
+}
+
+// Staged CSV entities use the same validator as individual CSV files. Only
+// locally valid parent records may satisfy a dependent entity reference.
+export function validateStagedImport(sheets, existing = {}) {
+  const references = { ...existing };
+  const result = {};
+  const referenceKey = { Branches: 'branches', Services: 'services', BranchServices: 'offerings', Counters: 'counters' };
+  for (const entity of Object.keys(IMPORT_ENTITIES)) {
+    if (!Object.hasOwn(sheets, entity)) continue;
+    try {
+      const rows = validateImportRows(entity, sheets[entity], references);
+      result[entity] = { rows, error: null };
+      const key = referenceKey[entity];
+      if (key) references[key] = [...(references[key] || []), ...rows.filter(row => !row.errors.length).map(row => row.values)];
+    } catch (error) {
+      result[entity] = { rows: [], error: error.message };
+    }
+  }
+  return result;
+}
+
+// Selected sync is an explicit local branch override, never a global default write.
+export function applyBranchSync(branches, selected, groups, current, proposed, drafts) {
+  const safeGroups = [...new Set(groups)].filter(key => key === 'hours' || BRANCH_POLICY_KEYS.includes(key));
+  const rows = branchSyncReview(branches, selected, safeGroups, current, proposed, drafts);
+  const next = { ...drafts };
+  const changes = [];
+  for (const row of rows) {
+    if (!row.state.startsWith('Eligible') || JSON.stringify(row.before) === JSON.stringify(row.after)) continue;
+    const old = next[row.branchId] || {};
+    next[row.branchId] = row.group === 'hours'
+      ? { ...old, hours: structuredClone(row.after), scheduleOverride: true }
+      : { ...old, policy: { ...old.policy, [row.group]: row.after }, overrides: { ...old.overrides, [row.group]: true } };
+    changes.push({ ...row, state: 'Applied as local branch override' });
+  }
+  return { drafts: next, changes };
+}
+
+export function settingsChanges(before, after, keys) {
+  return keys.filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+    .map(key => ({ group: key, before: before[key], after: after[key] }));
 }

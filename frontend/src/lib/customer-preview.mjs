@@ -148,3 +148,35 @@ export const sampleReviews = Object.freeze(sampleStaff.flatMap(staff => Array.fr
   rating: index < (staff.id === 'rafi' ? 4 : 8) ? 4 : 5,
   verified: true,
 }))));
+
+export function sampleBranchReplacement(confirmed, stageIndex, phase, branchId, { consent = false, fail = false } = {}) {
+  if (!confirmed || !['WAITING','CALLED'].includes(phase) || !Number.isInteger(stageIndex) || stageIndex < 0) return { ok: false, reason: 'Current stage cannot transfer safely.' };
+  const destination = SAMPLE_BRANCHES.find(branch => branch.id === branchId && branch.id !== confirmed.branchId);
+  const pending = confirmed.summary.services.slice(stageIndex);
+  if (!destination?.available || destination.waiting >= destination.capacity || !pending.length || !pending.every(service => destination.services.includes(service.id))) return { ok: false, reason: 'No compatible open sample branch.' };
+  const assignments = pending.map(service => {
+    const staff = eligibleSampleStaff([service.id], 'best-fit', branchId)[0];
+    return staff && { service: service.id, staff: staff.id, name: staff.name, branchId };
+  });
+  if (assignments.some(item => !item)) return { ok: false, reason: 'No qualified sample staff for the remaining stages.' };
+  if (!consent || fail) return { ok: false, reason: fail ? 'Simulated replacement failure; original retained.' : 'Explicit customer consent required.' };
+  const next = [...confirmed.assignments.slice(0, stageIndex), ...assignments];
+  return { ok: true, journey: { ...confirmed, branchId, branch: destination.label, assignments: next, staff: next.map(item => item.name).join(' · '), token: `SAMPLE-${branchId.toUpperCase()}-${(confirmed.transfers || []).length + 1}`, transfers: [...(confirmed.transfers || []), { from: confirmed.branchId, to: branchId, originalToken: confirmed.token || 'A-034', stageIndex }] } };
+}
+export function sampleRemoteJoinAllowed(branch, { consent, manual, distanceLimit = 5, arrival = 15, remoteLimit = 10 }) {
+  return Boolean((consent || manual) && branch?.available && branch.waiting < branch.capacity && branch.distance <= distanceLimit && branch.travel <= arrival && branch.waiting < remoteLimit);
+}
+
+export function sampleStageRecovery(confirmed, stageIndex, phase, action, recovery = null) {
+  if (!confirmed?.summary?.services?.[stageIndex]) return { ok: false, phase, recovery };
+  if (action === 'interrupt' && ['WAITING', 'CALLED', 'SERVING'].includes(phase)) {
+    return { ok: true, phase: 'HOLD', recovery: { stageIndex, phase } };
+  }
+  if (action === 'resume' && phase === 'HOLD' && recovery?.stageIndex === stageIndex && ['WAITING', 'CALLED', 'SERVING'].includes(recovery.phase)) {
+    return { ok: true, phase: recovery.phase, recovery: null };
+  }
+  if (action === 'cancel' && phase === 'HOLD' && recovery?.stageIndex === stageIndex && recovery.phase !== 'SERVING') {
+    return { ok: true, phase: 'CANCELLED', recovery: null };
+  }
+  return { ok: false, phase, recovery };
+}

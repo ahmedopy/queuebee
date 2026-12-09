@@ -3,7 +3,7 @@
 import { ErrorAlert } from '@/components/error-toast';
 import { useState } from 'react';
 import { usePreviewState } from '@/hooks/use-preview-state';
-import { SAMPLE_BUSINESS_DEFAULTS } from '@/lib/branch-policy.mjs';
+import { SAMPLE_BUSINESS_DEFAULTS, BRANCH_POLICY_KEYS, branchSyncReview, applyBranchSync, settingsChanges } from '@/lib/branch-policy.mjs';
 import { Button, Field, Notice, Panel } from '@/components/ui';
 import { useWorkspace } from '@/components/auth-context';
 import { SelectAll, SelectionCheckbox, useBulkSelection } from './bulk-selection';
@@ -11,7 +11,10 @@ import styles from './analytics-workspace.module.css';
 const TABS = ['General & branding', 'Operating defaults', 'Customer payment', 'Feature availability', 'Audit history'];
 const FEATURES = ['Appointments', 'Packages & offers', 'Preferred staff', 'Remote joining', 'Customer feedback'];
 const DEFAULTS = {
+  ...SAMPLE_BUSINESS_DEFAULTS,
   brand: '',
+  description: '',
+  instructions: '',
   hours: '09:00',
   closes: '20:00',
   timeout: '5',
@@ -35,14 +38,17 @@ export default function BusinessSettingsPreview({
     branchAccessKey
   } = useWorkspace();
   const [tab, setTab] = useState('Customer payment');
-  const [draft, setDraft] = useState(DEFAULTS);
+  
   const [sharedDefaults, setSharedDefaults] = usePreviewState(`business-defaults:${business?.id}`, SAMPLE_BUSINESS_DEFAULTS);
-  const [savedLocal, setSaved] = useState(DEFAULTS);
-  const saved = { ...savedLocal, ...sharedDefaults };
+  const [branchDrafts, setBranchDrafts] = usePreviewState(`branch-defaults:${business?.id}`, {});
+  const [savedLocal, setSaved] = usePreviewState(`business-settings:${business?.id}`, DEFAULTS);
+  const saved = { ...DEFAULTS, ...savedLocal, ...sharedDefaults };
+  const [draft, setDraft] = useState(saved);
+
   const [message, setMessage] = useState('');
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = usePreviewState(`settings-audit:${business?.id}`, []);
   const [syncGroups, setSyncGroups] = useState(['hours', 'timeout']);
-  const [syncReview, setSyncReview] = useState(false);
+  const [syncReview, setSyncReview] = useState(null);
   const authorized = branches.filter(branch => canAccessBranch(branch.id));
   const selection = useBulkSelection(authorized.map(branch => branch.id), `${business?.id}:${branchAccessKey}`);
   const allowed = role === 'OWNER' && can('overview', 'view') && access?.source === 'backend' && String(access.businessId) === String(business?.id);
@@ -50,20 +56,33 @@ export default function BusinessSettingsPreview({
     ...old,
     [key]: value
   }));
-  const invalidHours = !draft.hours || !draft.closes || draft.hours >= draft.closes || !Number.isInteger(Number(draft.timeout)) || Number(draft.timeout) <= 0;
+  const syncRows = branchSyncReview(authorized, selection.selected, syncGroups, sharedDefaults, draft, branchDrafts);
+  const businessImpact = branchSyncReview(authorized, authorized.map(branch => branch.id), ['hours', ...BRANCH_POLICY_KEYS], sharedDefaults, draft, branchDrafts);
+  const inheritedChanges = businessImpact.filter(row => row.state.startsWith('Eligible') && JSON.stringify(row.before) !== JSON.stringify(row.after));
+  const reviewKey = JSON.stringify([syncRows, selection.selected, syncGroups]);
+  const reviewed = syncReview === reviewKey;
+  const audit = (section, scope, changes) => {
+    if (changes.length) setHistory(old => [{ id: (old[0]?.id || 0) + 1, section, scope, changes }, ...old]);
+  };
+  function applySync() {
+    if (!allowed || invalidHours || !reviewed) return;
+    const result = applyBranchSync(authorized, selection.selected, syncGroups, sharedDefaults, draft, branchDrafts);
+    setBranchDrafts(result.drafts);
+    audit('Selected branch synchronization', 'Selected authorized branches only', result.changes);
+    setSyncReview(null);
+    setMessage(`${result.changes.length} local branch setting changes. Business defaults unchanged.`);
+  }
+  const invalidHours = [draft.capacity, draft.distance, draft.arrival, draft.remoteLimit].some(value => !Number.isFinite(Number(value)) || Number(value) <= 0) || !draft.hours || !draft.closes || draft.hours >= draft.closes || !Number.isInteger(Number(draft.timeout)) || Number(draft.timeout) <= 0;
   function save() {
     if (!allowed || tab === 'Operating defaults' && invalidHours) return;
-    const keys = tab === 'Customer payment' ? ['payment'] : tab === 'General & branding' ? ['brand'] : tab === 'Operating defaults' ? ['hours', 'closes', 'timeout'] : ['features'];
-    if (tab === 'Operating defaults') setSharedDefaults({ hours: draft.hours, closes: draft.closes, timeout: draft.timeout });
+    const keys = tab === 'Customer payment' ? ['payment'] : tab === 'General & branding' ? ['brand', 'description', 'instructions'] : tab === 'Operating defaults' ? ['hours', 'closes', ...BRANCH_POLICY_KEYS] : ['features'];
+    if (tab === 'Operating defaults') setSharedDefaults(Object.fromEntries(['hours', 'closes', ...BRANCH_POLICY_KEYS].map(key => [key, draft[key]])));
     setSaved(old => ({
       ...old,
       ...Object.fromEntries(keys.map(key => [key, draft[key]]))
     }));
-    setHistory(old => [{
-      id: old.length + 1,
-      section: tab,
-      scope: tab === 'Operating defaults' ? `${selection.selected.length} selected branches (preview)` : 'Business-wide (preview)'
-    }, ...old]);
+    audit(tab, 'Business-wide (preview)', [...settingsChanges(saved, draft, keys), ...(tab === 'Operating defaults' ? inheritedChanges : [])]);
+    setSyncReview(null);
     setMessage('Preview updated for this session only. No live setting changed.');
   }
   if (!allowed) return <Notice tone="error">Business settings are available only to the authorized business owner.</Notice>;
@@ -112,15 +131,18 @@ export default function BusinessSettingsPreview({
             </span>
           </label>)}
         </fieldset>}
-        {tab === 'General & branding' && <Field label="Sample display name">
+        {tab === 'General & branding' && <><Field label="Sample display name">
           <input
             value={draft.brand}
             maxLength={100}
             placeholder="Example display name"
             onChange={event => set('brand', event.target.value)}
           />
-        </Field>}
-        {tab === 'Operating defaults' && <>
+        </Field>
+          <Field label="Sample business description"><textarea value={draft.description || ''} maxLength={300} onChange={event => set('description', event.target.value)} /></Field>
+          <Field label="Sample customer instructions"><textarea value={draft.instructions || ''} maxLength={300} onChange={event => set('instructions', event.target.value)} /></Field>
+        </>}
+        {tab === 'Operating defaults'  && <>
           <div className={styles.filterLine}>
             <Field label="Opens">
               <input type="time" value={draft.hours} onChange={event => set('hours', event.target.value)} />
@@ -138,7 +160,18 @@ export default function BusinessSettingsPreview({
               />
             </Field>
           </div>
+          <div className={styles.filterLine}>
+            {[["capacity", "Queue capacity"], ["distance", "Remote distance (km)"], ["arrival", "Arrival allowance (min)"], ["remoteLimit", "Remote queue limit"]].map(([key, label]) => <Field key={key} label={label}><input type="number" min="1" value={draft[key]} onChange={event => set(key, event.target.value)} /></Field>)}
+            <Field label="Timezone"><select value={draft.timezone} onChange={event => set('timezone', event.target.value)}>{['Asia/Dhaka', 'UTC', 'Asia/Kuala_Lumpur'].map(value => <option key={value}>{value}</option>)}</select></Field>
+            <Field label="Directory visibility"><select value={draft.visibility} onChange={event => set('visibility', event.target.value)}><option value="public">Public</option><option value="link">Link only</option><option value="hidden">Hidden</option></select></Field>
+            <Field label="Closing policy"><select value={draft.closing} onChange={event => set('closing', event.target.value)}><option value="finish">Finish existing visits</option><option value="review">Review remaining visits</option></select></Field>
+            <label><input type="checkbox" checked={draft.remote} onChange={event => set('remote', event.target.checked)} /> Remote joining (sample)</label>
+          </div>
           {invalidHours && <ErrorAlert>Enter valid same-day hours and a positive whole-minute timeout.</ErrorAlert>}
+          <details><summary>Business-wide default impact · {inheritedChanges.length} inherited setting changes</summary>
+            <p className={styles.muted}>Saving defaults affects every inheriting branch, independently of the selection below. Explicit overrides remain untouched.</p>
+            {inheritedChanges.map(row => <div key={`${row.branchId}:${row.group}`} className={styles.row}><span>{authorized.find(branch => String(branch.id) === row.branchId)?.name} · {row.group}</span><span>{JSON.stringify(row.before)} → {JSON.stringify(row.after)}</span></div>)}
+          </details>
           <fieldset className={styles.filterGroup}>
             <legend>Preview target branches</legend>
             <SelectAll selection={selection} label="Select all authorized branches" />
@@ -150,11 +183,11 @@ export default function BusinessSettingsPreview({
               />
               {branch.name}
             </label>)}
-            <p className={styles.muted}>{selection.selected.length} selected. Review targets are illustrative; saving changes the shared sample default for this business only. Branch override flags remain unchanged.</p>
+            <p className={styles.muted}>{selection.selected.length} selected. Selected-branch sync is separate from saving business-wide defaults. Existing explicit overrides are skipped; changed selected settings become local overrides.</p>
           </fieldset>
           <fieldset className={styles.filterGroup}>
             <legend>Central configuration sync · Preview only</legend>
-            {[['hours', 'Operating hours'], ['timeout', 'No-show timeout']].map(([key, label]) => (
+            {[['hours', 'Operating hours'], ...BRANCH_POLICY_KEYS.map(key => [key, key])].map(([key, label]) => (
               <label key={key}>
                 <input type="checkbox" checked={syncGroups.includes(key)} onChange={(event) => {
                   setSyncGroups((old) => event.target.checked ? [...new Set([...old, key])] : old.filter((item) => item !== key));
@@ -162,13 +195,14 @@ export default function BusinessSettingsPreview({
                 }} />{label}
               </label>
             ))}
-            <Button size="sm" variant="outline" disabled={invalidHours || !selection.selected.length || !syncGroups.length} onClick={() => setSyncReview(true)}>Review sync impact</Button>
-            {syncReview && <div className={styles.tableRegion}>
-              {authorized.map((branch) => <div className={styles.row} key={branch.id}>
-                <span>{branch.name}</span>
-                <span>{!selection.has(branch.id) ? 'Skipped · not selected' : `Current: unknown · Proposed: ${syncGroups.map((key) => key === 'hours' ? `${draft.hours}–${draft.closes}` : `${draft.timeout} min`).join(' / ')} · Override/conflict check required`}</span>
+            <Button size="sm" variant="outline" disabled={invalidHours || !selection.selected.length || !syncGroups.length} onClick={() => setSyncReview(reviewKey)}>Review sync impact</Button>
+            {reviewed && <div className={styles.tableRegion}>
+              {syncRows.map(row => <div className={styles.row} key={`${row.branchId}:${row.group}`}>
+                <span>{authorized.find(branch => String(branch.id) === row.branchId)?.name} · {row.group}</span>
+                <span>{row.state} · Current: {row.group === 'hours' ? row.before?.map(day => `${day.day.slice(0,3)} ${day.open ? `${day.from}–${day.to}` : 'closed'}`).join(', ') || 'Unknown' : String(row.before ?? 'Unknown')} · Proposed: {row.state.startsWith('Skipped') ? 'Unchanged' : row.group === 'hours' ? `${draft.hours}–${draft.closes}` : String(row.after)}</span>
               </div>)}
-              <p className={styles.muted}>All selected targets require backend validation. Nothing is synced or persisted.</p>
+              <p className={styles.muted}>Apply only eligible selected targets to the local preview. Existing overrides and unselected branches remain unchanged.</p>
+              <Button size="sm" onClick={applySync}>Apply selected sync to preview</Button>
             </div>}
           </fieldset>
         </>}
@@ -194,7 +228,7 @@ export default function BusinessSettingsPreview({
           <p className={styles.muted}>These are not subscription entitlements or live feature switches.</p>
         </fieldset>}
         {tab === 'Audit history' && <>
-          <p className={styles.muted}>Session-only preview actions, not a real audit log.</p>
+          <p className={styles.muted}>Local session preview actions with before/after values, not a real audit log.</p>
           {history.length ? history.map(entry => <div key={entry.id} className={styles.row}>
             <strong>
               {entry.section}
@@ -202,6 +236,7 @@ export default function BusinessSettingsPreview({
             <span>
               {entry.scope}
             </span>
+            <div>{entry.changes?.map((change, index) => <p key={index}>{change.branchId ? `Branch ${change.branchId} · ` : ''}{change.group}: {JSON.stringify(change.before)} → {JSON.stringify(change.after)}</p>)}</div>
           </div>) : <p>No preview changes yet.</p>}
         </>}
         {tab !== 'Audit history' && <div className="form-actions">
@@ -217,7 +252,7 @@ export default function BusinessSettingsPreview({
             size="sm"
             disabled={tab === 'Operating defaults' && (invalidHours)}
             onClick={save}
-          >Save preview</Button>
+          >{tab === 'Operating defaults' ? 'Save business-wide defaults (preview)' : 'Save preview'}</Button>
         </div>}
         {message && <p role="status" className={styles.muted}>
           {message}

@@ -100,9 +100,9 @@ export default function Plan() {
   const blockReasons = blockers[selected] || [];
   const currentPlan = s?.plan && typeof s.plan === 'object' ? s.plan : {};
   const limits = {
-    max_branches: currentPlan.max_branches ?? s?.max_branches ?? fallback.max_branches,
-    max_counters: currentPlan.max_counters ?? s?.max_counters ?? fallback.max_counters,
-    max_staff: currentPlan.max_staff ?? s?.max_staff ?? fallback.max_staff
+    max_branches: s?.limits?.branches ?? currentPlan.max_branches ?? s?.max_branches ?? fallback.max_branches,
+    max_counters: s?.limits?.counters ?? currentPlan.max_counters ?? s?.max_counters ?? fallback.max_counters,
+    max_staff: s?.limits?.members ?? currentPlan.max_staff ?? s?.max_staff ?? fallback.max_staff
   };
   async function changePlan() {
     if (!changingTo || blockReasons.length) return;
@@ -228,13 +228,15 @@ export default function Plan() {
                     <div className="row-list-item">
                       <span className="muted">Advanced reports</span>
                       <strong>
-                        {currentPlan.advanced_reports ? 'Enabled' : 'Not enabled'}
+                        {s.features?.advanced_analytics === true ? 'Enabled' : s.features?.advanced_analytics === false ? 'Not enabled' : 'Unknown'}
                       </strong>
                     </div>
                   </div>
                 </Panel>
 
               </div>
+
+              {s.features&&<Panel title="Included features" subtitle="Authoritative subscription access. Existing records remain preserved."><div className="row-list">{Object.entries(s.features).map(([key,allowed])=><div className="row-list-item" key={key}><span>{key.replaceAll("_"," ")}</span><strong>{allowed?"Enabled":"Not enabled"}</strong></div>)}</div></Panel>}
 
               {role === 'OWNER' && <Panel
                 title="Change your plan"

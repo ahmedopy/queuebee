@@ -1,5 +1,7 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { ErrorAlert } from '@/components/error-toast';
 import { useState } from 'react';
 import { Copy, KeyRound, Plus, Trash2, Users } from 'lucide-react';
@@ -11,7 +13,8 @@ import {
   Button, EmptyState, ErrorNotice, Field, FormActions, Modal,
   Notice, PageHeading, Panel, Pagination, SearchField, StatusPill, TableWrap, Toggle,
 } from '@/components/ui';
-import { api, apiAll } from '@/lib/api';
+import { api, apiAll, DEMO_MODE } from '@/lib/api';
+import {ShiftsLive} from './operational-live';
 import { branchIdsFromMembership } from '@/lib/permissions.mjs';
 import { useLive } from '@/hooks/use-live';
 import { ManagementSelection, useManagementSelection } from './management-selection';
@@ -283,15 +286,11 @@ function Staff({ branchId }) {
             <button type="button" role="tab" aria-selected={tab === 'shifts'} className={tab === 'shifts' ? 'active' : ''}
               onClick={() => { setTab('shifts'); setDetailId(null); }}>Shifts · Preview</button>
           </div>
-          {
-            isOwner && tab === 'members'
-              ? (
-                <Button size="sm" icon={Plus} onClick={() => open()}>
-                  Create team account
-                </Button>
-              )
-              : null
-          }
+          {tab === 'members' && detail && (
+            <Button size="sm" icon={Plus} onClick={() => open()}>
+              Create team account
+            </Button>
+          )}
         </div>
       )}
 
@@ -311,7 +310,7 @@ function Staff({ branchId }) {
             />
           )
           : isOwner && tab === 'shifts' ? (
-            <ShiftsPreview branches={visibleBranches.filter((branch) => !branchId || String(branch.id) === String(branchId))} />
+            DEMO_MODE ? <ShiftsPreview branches={visibleBranches.filter((branch) => !branchId || String(branch.id) === String(branchId))} /> : <ShiftsLive branches={visibleBranches.filter((branch) => !branchId || String(branch.id) === String(branchId))} />
           ) : (
             <>
               {isOwner && businessCode && (
@@ -372,11 +371,12 @@ function Staff({ branchId }) {
 
               {detail ? <StaffDetails key={detail.id} member={detail} email={memberEmail(detail)}
                 roleName={detail.role_name || memberRole(detail)} branchesLabel={branchesLabel(detail)}
+                branches={visibleBranches.filter(branch => (branchIdsFromMembership(detail) === null || branchIdsFromMembership(detail).some(id => String(id) === String(branch.id))) && (!branchId || String(branch.id) === String(branchId)))}
                 canEdit={isOwner && memberRole(detail) !== 'OWNER'} onBack={() => setDetailId(null)}
                 onEdit={() => open(detail)} /> : <Panel
                 title={branchId ? 'Branch team' : 'Business team'}
                 action={
-                  <div className={styles.actions}>
+                  <div className="record-toolbar">
                   <SearchField value={search} onChange={setSearch} placeholder="Search members…" />
                   {!branchId && <select className="filter-select" aria-label="Filter team branch" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>
                     <option value="">All branches</option>
@@ -398,6 +398,11 @@ function Staff({ branchId }) {
                         <option key={role.id || role.code} value={role.code}>{role.name}</option>
                       ))}
                   </select>
+                  {isOwner && tab === 'members' && (
+                    <Button size="sm" icon={Plus} onClick={() => open()}>
+                      Create team account
+                    </Button>
+                  )}
                   </div>
                 }
               >
@@ -430,7 +435,11 @@ function Staff({ branchId }) {
                           </thead>
                           <tbody>
                             {selection.rows.map((member) => (
-                              <tr key={member.id} className={selection.has(member.id) ? styles.selectedRow : undefined}>
+                              <tr
+                                key={member.id}
+                                className={selection.has(member.id) ? styles.selectedRow : undefined}
+                                {...rowActivationProps(isOwner && memberRole(member) !== 'OWNER' ? () => open(member) : null, `Edit ${memberEmail(member)}`)}
+                              >
                                 {selection.enabled && <td>{selection.checkbox(member.id, `Select ${memberEmail(member)}`)}</td>}
                                 <td className="cell-main">
                                   <button type="button" className={styles.detailLink} onClick={() => setDetailId(String(member.id))}>

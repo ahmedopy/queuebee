@@ -89,7 +89,7 @@ export function SelectionCheckbox({ checked, mixed = false, onChange, label, dis
   );
 }
 
-export function SelectAll({ selection, label = 'Select all' }) {
+export function SelectAll({ selection, label = 'Select all', deselectLabel = 'Deselect all' }) {
   return (
     <label className={styles.selectAll}>
       <SelectionCheckbox
@@ -99,7 +99,7 @@ export function SelectAll({ selection, label = 'Select all' }) {
         onChange={selection.selectAll}
         label={label}
       />
-      <span>{selection.all ? 'Deselect all' : label}</span>
+      <span>{selection.all ? deselectLabel : label}</span>
     </label>
   );
 }
@@ -125,14 +125,6 @@ export function BulkActions({ selection, actions = [], disabled = false, allowLo
   return (
     <div className={styles.selectionBar} aria-label={`${count} selected records`}>
       <span className={styles.selectionCount}>{count} selected</span>
-      <button
-        type="button"
-        className={styles.clearSelection}
-        onClick={selection.clear}
-        disabled={disabled}
-      >
-        Clear
-      </button>
       <select
         className={styles.bulkActions}
         aria-label={`Bulk actions for ${count} selected records`}
@@ -149,7 +141,7 @@ export function BulkActions({ selection, actions = [], disabled = false, allowLo
         {allowLoaded && count < selection.total && (
           <option value="all-loaded">Select all {selection.total} loaded matches</option>
         )}
-        <option value="clear">Clear selection</option>
+        <option value="clear">Deselect all</option>
       </select>
     </div>
   );

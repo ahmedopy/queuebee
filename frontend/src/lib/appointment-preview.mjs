@@ -1,3 +1,4 @@
+import { SAMPLE_BRANCHES, eligibleSampleStaff, catalogSummary, activeSamplePackages } from './customer-preview.mjs';
 // Sample-only scheduling data. Never use this module to reserve a live resource.
 export const SAMPLE_DATE = '2026-12-02';
 export const SLOT_TIMES = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '14:00', '14:30', '15:00', '15:30'];
@@ -136,6 +137,8 @@ export const DEFAULT_APPOINTMENT_POLICY = Object.freeze({
   noShow: 15, walkIn: 50, reasonRequired: true,
   opens: '09:00', closes: '16:00', breakFrom: '13:00', breakTo: '14:00',
   operators: { rafi: true, sumi: true },
+  staffHours: { rafi: { from: '09:00', to: '16:00', resource: 'Counter 1' }, sumi: { from: '09:00', to: '16:00', resource: 'Counter 2' } },
+  resources: { 'Counter 1': true, 'Counter 2': true },
 });
 export function appointmentPolicyErrors(policy) {
   const errors = [];
@@ -147,6 +150,10 @@ export function appointmentPolicyErrors(policy) {
   const times = ['opens','breakFrom','breakTo','closes'];
   if (!times.every(key => /^([01]\d|2[0-3]):[0-5]\d$/.test(policy[key])) || !(policy.opens < policy.breakFrom && policy.breakFrom < policy.breakTo && policy.breakTo < policy.closes)) errors.push('Hours and break must be in chronological order.');
   if (!['service','fixed'].includes(policy.durationMode)) errors.push('Choose a valid duration mode.');
+  for (const operator of SAMPLE_OPERATORS) {
+    const shift = policy.staffHours?.[operator.id];
+    if (shift && (!/^([01]\d|2[0-3]):[0-5]\d$/.test(shift.from) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(shift.to) || shift.from >= shift.to || !SAMPLE_OPERATORS.some(item => item.resource === shift.resource))) errors.push(`${operator.name}: invalid sample schedule or resource.`);
+  }
   return errors;
 }
 export function policySlots(policy) {
@@ -162,7 +169,7 @@ export function policySelection(selection, policy) {
   const stages = selection.stages.map(stage => ({ ...stage, minutes: policy.durationMode === 'fixed' ? Math.ceil(stage.minutes / 30) * 30 : stage.minutes }));
   return { ...selection, stages, minutes: stages.reduce((sum, stage) => sum + stage.minutes, 0) };
 }
-export function policySlotAvailable({date,time,stages,staffByService,excludeId}, policy, appointments = SAMPLE_APPOINTMENTS) {
+export function policySlotAvailable({date,time,stages,staffByService,excludeId,branch}, policy, appointments = SAMPLE_APPOINTMENTS) {
   if (!stages?.length || !policySlots(policy).includes(time) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const instant = Date.parse(`${date}T${time}:00Z`);
   if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0,10) !== date) return false;
@@ -170,14 +177,17 @@ export function policySlotAvailable({date,time,stages,staffByService,excludeId},
   if (advance < Number(policy.minAdvance) || advance > Number(policy.maxAdvance) * 24) return false;
   const capacity = Math.floor(Number(policy.capacity) * (100 - Number(policy.walkIn)) / 100);
   if (capacity < 1) return false;
-  const records = appointments.filter(item => item.id !== excludeId && item.date === date && ['Reserved','Checked in'].includes(item.status));
+  const branchRecord = branch ? SAMPLE_BRANCHES.find(item => item.label === branch || item.id === branch) : null;
+  if (branch && (!branchRecord?.available || !stages.every(stage => branchRecord.services.includes(stage.id)))) return false;
+  const records = appointments.filter(item => item.id !== excludeId && item.date === date && (!branch || !item.branch || item.branch === branch || item.branch === branchRecord?.label || item.branch === branchRecord?.id) && ['Reserved','Checked in'].includes(item.status));
   let start = minuteOf(time);
   const intervals = records.flatMap(item => {
     let begin = minuteOf(item.time);
     const details = item.summary?.stages || [{ id: item.service, minutes: serviceFor(item.service)?.minutes ?? Infinity }];
     return details.map(stage => {
       const end = begin + stage.minutes;
-      const interval = { start: begin, end, staff: item.staffByService?.[stage.id] || item.staff, id: item.id };
+      const intervalStaff = item.staffByService?.[stage.id] || item.staff;
+      const interval = { start: begin, end, staff: intervalStaff, resource: item.resourcesByService?.[stage.id] || item.policy?.staffHours?.[intervalStaff]?.resource || operatorFor(intervalStaff)?.resource, id: item.id };
       begin = end;
       return interval;
     });
@@ -186,11 +196,51 @@ export function policySlotAvailable({date,time,stages,staffByService,excludeId},
     const staff = staffByService[stage.id];
     const operator = operatorFor(staff);
     if (!operator || !policy.operators?.[staff] || !APPOINTMENT_SKILLS[staff]?.includes(stage.id) || !Number.isFinite(stage.minutes) || stage.minutes <= 0) return false;
+    if (branchRecord && !eligibleSampleStaff([stage.id], 'best-fit', branchRecord.id).some(item => item.id === staff)) return false;
+    const shift = policy.staffHours?.[staff];
+    const resource = shift?.resource || operator.resource;
+    if (policy.resources?.[resource] === false) return false;
     const end = start + stage.minutes;
+    if (shift && (start < minuteOf(shift.from) || end > minuteOf(shift.to))) return false;
     if (![[minuteOf(policy.opens),minuteOf(policy.breakFrom)],[minuteOf(policy.breakTo),minuteOf(policy.closes)]].some(([a,b]) => start >= a && end <= b)) return false;
     const overlaps = intervals.filter(other => start < other.end && other.start < end);
-    if (new Set(overlaps.map(other => other.id)).size >= capacity || overlaps.some(other => other.staff === staff || operatorFor(other.staff)?.resource === operator.resource)) return false;
+    if (new Set(overlaps.map(other => other.id)).size >= capacity || overlaps.some(other => other.staff === staff || other.resource === resource)) return false;
     start = end;
   }
   return true;
+}
+
+export function sampleAppointmentCatalogSelection(ids, packageId, packages, branch) {
+  const branchRecord = SAMPLE_BRANCHES.find(item => item.label === branch || item.id === branch);
+  if (!branchRecord?.available) return null;
+  const validPackages = activeSamplePackages(packages, branchRecord.id);
+  if (packageId && !validPackages.some(item => item.id === packageId)) return null;
+  if (!ids.every(id => branchRecord.services.includes(id))) return null;
+  const summary = catalogSummary(ids, packageId ? [packageId] : [], packages, branchRecord.id);
+  return { stages: summary.services, name: summary.services.map(item => item.name).join(' + '), minutes: summary.minutes, price: summary.total, savings: summary.savings };
+}
+
+export function appointmentResourceSnapshot(stages, staffByService, policy) {
+  return Object.fromEntries(stages.map(stage => [stage.id, policy.staffHours?.[staffByService[stage.id]]?.resource || operatorFor(staffByService[stage.id])?.resource || null]));
+}
+
+export function updateSampleReservation(records, reservation, action, options = {}) {
+  if (!reservation || reservation.status !== 'Reserved') return records;
+  const current = records.find(item => item.id === reservation.id);
+  if (!current || current.status !== 'Reserved' || current.date !== reservation.date || current.time !== reservation.time || (current.revision || 0) !== (reservation.revision || 0)) return records;
+  if (action === 'reschedule') {
+    if (!options.consent || !options.valid || options.fail) return records;
+    if (options.policy && !policySlotAvailable({ ...current, ...options.replacement, stages: current.summary?.stages, excludeId: current.id }, options.policy, records)) return records;
+    return records.map(item => item.id === reservation.id ? { ...item, ...options.replacement, id: item.id, summary: item.summary, policy: item.policy, status: 'Reserved', revision: (item.revision || 0) + 1 } : item);
+  }
+  const status = { cancel: 'Cancelled', 'no-show': 'No-show', checkin: 'Checked in' }[action];
+  if (!status || options.valid !== true) return records;
+  return records.map(item => item.id === reservation.id ? { ...item, status } : item);
+}
+
+
+export function createSampleReservation(records, reservation, policy) {
+  if (records.some(item => item.id === reservation.id)) return records;
+  if (!policySlotAvailable({ ...reservation, stages: reservation.summary?.stages }, policy, records)) return records;
+  return [...records, { ...reservation, revision: 0 }];
 }

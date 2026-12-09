@@ -12,8 +12,9 @@ import { Button, Field, StatusPill } from '@/components/ui';
 import { SelectAll, SelectionCheckbox, useBulkSelection } from './bulk-selection';
 import {
   APPOINTMENT_SERVICES, SAMPLE_DATE, SAMPLE_OPERATORS, SLOT_TIMES,
-  DEFAULT_APPOINTMENT_POLICY, policySlots, policySelection, policySlotAvailable, dateOffset, minuteOf, operatorFor, sampleSlotAvailable, serviceFor, appointmentSelection, appointmentStaffOptions, multiStageSlotAvailable, sampleArrivalAllowed,
+  DEFAULT_APPOINTMENT_POLICY, SAMPLE_APPOINTMENTS, sampleAppointmentCatalogSelection, appointmentResourceSnapshot, updateSampleReservation, createSampleReservation, policySlots, policySelection, policySlotAvailable, dateOffset, minuteOf, operatorFor, sampleSlotAvailable, serviceFor, appointmentSelection, appointmentStaffOptions, multiStageSlotAvailable, sampleArrivalAllowed,
 } from '@/lib/appointment-preview.mjs';
+import { DEFAULT_SAMPLE_PACKAGES, SAMPLE_BRANCHES, activeSamplePackages } from '@/lib/customer-preview.mjs';
 import styles from './appointment-preview.module.css';
 import customer from './customer-journey.module.css';
 
@@ -31,11 +32,13 @@ const steps = {
 };
 
 function Panel({ title, children }) {
-  return <section className={customer.panel}><h2>{title}</h2>{children}</section>;
+  const { t } = useCustomerLanguage();
+  return <section className={customer.panel}><h2>{t(title)}</h2>{children}</section>;
 }
 
 function DetailRow({ label, value }) {
-  return <div className={customer.row}><span>{label}</span><strong>{value}</strong></div>;
+  const { t } = useCustomerLanguage();
+  return <div className={customer.row}><span>{t(label)}</span><strong>{typeof value === 'string' ? t(value) : value}</strong></div>;
 }
 
 function endTime(time, duration) {
@@ -45,14 +48,15 @@ function endTime(time, duration) {
 }
 
 function Summary({ booking }) {
+  const { t } = useCustomerLanguage();
   const service = booking.summary || appointmentSelection(booking.services || [], booking.packageSelected);
   return <>
     <DetailRow label="Branch" value={booking.branch} />
     <DetailRow label="Services" value={service.name} />
-    <DetailRow label="Staff" value={service.stages.map((item) => `${item.name}: ${operatorFor(booking.staffByService?.[item.id])?.name || 'Not selected'}`).join(' · ')} />
-    <DetailRow label="Appointment" value={`${booking.date} · ${booking.time || 'Not selected'}`} />
+    <DetailRow label="Staff" value={service.stages.map((item) => `${item.name}: ${operatorFor(booking.staffByService?.[item.id])?.name || t('Not selected')}`).join(' · ')} />
+    <DetailRow label="Appointment" value={`${booking.date} · ${booking.time || t('Not selected')}`} />
     <DetailRow label="Estimated completion" value={endTime(booking.time, service.minutes)} />
-    <DetailRow label="Duration" value={`${service.minutes} min`} />
+    <DetailRow label="Duration" value={`${service.minutes} ${t("min")}`} />
     <DetailRow label="Package savings" value={money(service.savings)} />
     <DetailRow label="Total price" value={money(service.price)} />
   </>;
@@ -61,8 +65,10 @@ function Summary({ booking }) {
 export default function CustomerAppointmentPreview() {
   const { language, t } = useCustomerLanguage();
   const [policy] = usePreviewState('appointment-policy', DEFAULT_APPOINTMENT_POLICY);
+  const [reservations, setReservations] = usePreviewState('synthetic-appointment-reservations', SAMPLE_APPOINTMENTS);
+  const [packages] = usePreviewState('synthetic-catalog', DEFAULT_SAMPLE_PACKAGES);
   const [screen, setScreen] = useState('booking');
-  const [draft, setDraft] = useState({ branch: 'Dhanmondi', services: [], packageSelected: true, sharedStaff: 'rafi', staffByService: {}, date: SAMPLE_DATE, time: '' });
+  const [draft, setDraft] = useState({ branch: 'Dhanmondi', services: [], packageId: 'hair-care', sharedStaff: 'automatic', staffByService: {}, date: SAMPLE_DATE, time: '' });
   const [booking, setBooking] = useState(null);
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
@@ -72,14 +78,19 @@ export default function CustomerAppointmentPreview() {
   const [arrivalOffset, setArrivalOffset] = useState(0);
   const [hoursBefore, setHoursBefore] = useState(24);
   const [changeReason, setChangeReason] = useState('');
-  const eligibleIds = ['haircut', 'wash', 'beard', 'facial'].filter((id) => !draft.packageSelected || !['haircut', 'wash'].includes(id));
-  const bookingService = screen === 'reschedule' && booking ? booking.summary : policySelection(appointmentSelection(draft.services, draft.packageSelected), policy);
+  const [rescheduleFailure, setRescheduleFailure] = useState(false);
+  const branchRecord = SAMPLE_BRANCHES.find(item => item.label === draft.branch);
+  const availablePackages = activeSamplePackages(packages, branchRecord?.id);
+  const packageRecord = availablePackages.find(item => item.id === draft.packageId);
+  const eligibleIds = (branchRecord?.services || []).filter(id => !packageRecord?.services.includes(id));
+  const catalogSelection = sampleAppointmentCatalogSelection(draft.services, draft.packageId, packages, draft.branch);
+  const bookingService = screen === 'reschedule' && booking ? booking.summary : policySelection(catalogSelection || { stages: [], minutes: 0, price: 0, name: '', savings: 0 }, policy);
   const sharedOperators = appointmentStaffOptions(bookingService.stages.map((item) => item.id));
   const sharedStaff = sharedOperators.some((item) => item.id === draft.sharedStaff) ? draft.sharedStaff : '';
   function assignmentFor(time) {
     if (draft.sharedStaff !== 'automatic') return Object.fromEntries(bookingService.stages.map(item => [item.id, sharedOperators.length ? sharedStaff : draft.staffByService[item.id] || '']));
     function search(index, selected) {
-      if (index === bookingService.stages.length) return policySlotAvailable({ ...draft, time, stages: bookingService.stages, staffByService: selected }, policy) ? selected : null;
+      if (index === bookingService.stages.length) return policySlotAvailable({ ...draft, time, stages: bookingService.stages, staffByService: selected, excludeId: screen === 'reschedule' ? booking?.id : null }, policy, reservations) ? selected : null;
       const stage = bookingService.stages[index];
       for (const operator of appointmentStaffOptions([stage.id])) {
         const result = search(index + 1, { ...selected, [stage.id]: operator.id });
@@ -90,10 +101,11 @@ export default function CustomerAppointmentPreview() {
     return search(0, {}) || {};
   }
   const staffByService = assignmentFor(draft.time);
-  const available = time => policySlotAvailable({ ...draft, time, stages: bookingService.stages, staffByService: assignmentFor(time) }, policy);
-  const valid = Boolean(draft.time && available(draft.time));
-  const canCancel = booking?.status === 'Reserved' && hoursBefore >= Number(booking.policy.cancelCutoff) && (!booking.policy.reasonRequired || changeReason.trim());
-  const canReschedule = booking?.status === 'Reserved' && hoursBefore >= Number(booking.policy.rescheduleCutoff) && (!booking.policy.reasonRequired || changeReason.trim());
+  const available = time => policySlotAvailable({ ...draft, time, stages: bookingService.stages, staffByService: assignmentFor(time), excludeId: screen === 'reschedule' ? booking?.id : null }, policy, reservations);
+  const valid = Boolean(draft.time && available(draft.time) && (screen === 'reschedule' || catalogSelection));
+  const currentReservation = booking && reservations.find(item => item.id === booking.id);
+  const canCancel = currentReservation?.status === 'Reserved' && booking?.status === 'Reserved' && hoursBefore >= Number(booking.policy.cancelCutoff) && (!booking.policy.reasonRequired || changeReason.trim());
+  const canReschedule = currentReservation?.status === 'Reserved' && booking?.status === 'Reserved' && hoursBefore >= Number(booking.policy.rescheduleCutoff) && (!booking.policy.reasonRequired || changeReason.trim());
   const arrivalAllowed = sampleArrivalAllowed(arrivalOffset, Number(booking?.policy?.early ?? policy.early), Number(booking?.policy?.late ?? policy.late));
 
   function go(next) {
@@ -102,14 +114,14 @@ export default function CustomerAppointmentPreview() {
   }
 
   function updateDraft(field, value) {
-    setDraft((old) => ({ ...old, [field]: value, time: '' }));
+    setDraft(old => field === 'branch' ? { ...old, branch: value, services: [], packageId: '', sharedStaff: 'automatic', staffByService: {}, time: '' } : { ...old, [field]: value, time: '' });
     setConsent(false);
   }
 
   function verifyPhone() {
     if (!otpSent || otp !== '123456') {
       setMessage('Enter sample code 123456.');
-      toastError('Enter sample code 123456.');
+      toastError(t('Enter sample code 123456.'));
       return;
     }
     setVerified(true);
@@ -118,20 +130,44 @@ export default function CustomerAppointmentPreview() {
 
   function confirmBooking() {
     if (!verified || !valid) return;
-    setBooking({ ...draft, services: [...draft.services], staffByService: { ...staffByService }, summary: structuredClone(bookingService), policy: structuredClone(policy), status: 'Reserved' });
+    const record = { ...draft, id: `sample-reservation-${Date.now()}`, services: [...draft.services], staffByService: { ...staffByService }, resourcesByService: appointmentResourceSnapshot(bookingService.stages, staffByService, policy), summary: structuredClone(bookingService), policy: structuredClone(policy), status: 'Reserved' };
+    let committed = null;
+    setReservations(old => {
+      const next = createSampleReservation(old, record, policy);
+      if (next !== old) committed = next.at(-1);
+      return next;
+    });
+    if (!committed) { setMessage('Sample slot is no longer available. Choose another time.'); return; }
+    setBooking(committed);
     go('confirmed');
   }
 
   function startReschedule() {
     setDraft({ ...booking, time: '' });
+    setRescheduleFailure(false);
     setConsent(false);
     go('reschedule');
   }
 
   function confirmReschedule() {
     if (!booking || !consent || !valid || !canReschedule) return;
-    setBooking({ ...booking, date: draft.date, time: draft.time, sharedStaff: draft.sharedStaff, staffByService: { ...staffByService } });
-    go('confirmed');
+    const replacement = { date: draft.date, time: draft.time, sharedStaff: draft.sharedStaff, staffByService: { ...staffByService }, resourcesByService: appointmentResourceSnapshot(bookingService.stages, staffByService, policy) };
+    commitReservation('reschedule', { consent, valid, replacement, policy, fail: rescheduleFailure }, 'confirmed');
+  }
+
+  function commitReservation(action, options, destination) {
+    let committed = null;
+    setReservations(old => {
+      const next = updateSampleReservation(old, booking, action, options);
+      if (next !== old) committed = next.find(item => item.id === booking.id);
+      return next;
+    });
+    if (!committed) {
+      setMessage('Sample change blocked. The original reservation remains unchanged. Refresh its details or choose another slot.');
+      return;
+    }
+    setBooking(committed);
+    go(destination);
   }
 
   function reset() {
@@ -147,9 +183,9 @@ export default function CustomerAppointmentPreview() {
   const choosing = ['booking', 'reschedule'].includes(screen);
   return (
     <div lang={language} className={`public-body ${customer.surface} ${customer.preview}`}>
-      <header className="public-topbar"><Brand href="/preview/customer" /><CustomerLanguageSwitch /><span>Appointment preview</span></header>
+      <header className="public-topbar"><Brand href="/preview/customer" /><CustomerLanguageSwitch /><span>{t("Appointment preview")}</span></header>
       <main className="public-main">
-        <div className={customer.previewBanner}><strong>Design preview</strong> Illustrative data · no live changes</div>
+        <div className={customer.previewBanner}><strong>{t("Design preview")}</strong> {t("Illustrative data · no live changes")}</div>
         <div className={customer.context}><h1>{t(steps[screen])}</h1><p>Glow Salon · {booking?.branch || draft.branch}</p></div>
         <div className={customer.stack}>
           {choosing && <>
@@ -157,113 +193,116 @@ export default function CustomerAppointmentPreview() {
             <Panel title="Choose date & time">
               <div className={styles.form}>
                 {screen === 'booking' && <>
-                  <Field label="Branch"><select value={draft.branch} onChange={(event) => updateDraft('branch', event.target.value)}><option>Dhanmondi</option><option>Gulshan</option></select></Field>
+                  <Field label={t("Branch")}><select value={draft.branch} onChange={(event) => updateDraft('branch', event.target.value)}><option>Dhanmondi</option><option>Gulshan</option></select></Field>
+                  {availablePackages.length > 0 && <Field label={t("Sample package")}><select value={draft.packageId} onChange={event => {
+                    const item = availablePackages.find(row => row.id === event.target.value);
+                    setDraft(old => ({ ...old, packageId: event.target.value, services: old.services.filter(id => !item?.services.includes(id)), time: '' }));
+                    setConsent(false);
+                  }}><option value="">{t("No package")}</option>{availablePackages.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>}
                   <fieldset>
-                    <legend>Sample package</legend>
-                    <label className={customer.choice}><input type="checkbox" checked={draft.packageSelected} onChange={(event) => {
-                      const checked = event.target.checked;
-                      setDraft((old) => ({ ...old, packageSelected: checked, services: checked ? old.services.filter((id) => !['haircut', 'wash'].includes(id)) : old.services, time: '' }));
-                      setConsent(false);
-                    }} /> Hair care combo · ৳650</label>
-                  </fieldset>
-                  <fieldset>
-                    <legend>Individual services</legend>
-                    <SelectAll selection={{ total: eligibleIds.length, all: eligibleIds.every((id) => draft.services.includes(id)), mixed: eligibleIds.some((id) => draft.services.includes(id)) && !eligibleIds.every((id) => draft.services.includes(id)), selectAll: (checked) => updateDraft('services', checked ? eligibleIds : []) }} />
-                    {appointmentSelection(['haircut', 'wash', 'beard', 'facial'], false).stages.map((item) => (
+                    <legend>{t("Individual services")}</legend>
+                    <SelectAll label={t("Select all")} deselectLabel={t("Deselect all")} selection={{ total: eligibleIds.length, all: eligibleIds.every((id) => draft.services.includes(id)), mixed: eligibleIds.some((id) => draft.services.includes(id)) && !eligibleIds.every((id) => draft.services.includes(id)), selectAll: (checked) => updateDraft('services', checked ? eligibleIds : []) }} />
+                    {appointmentSelection(branchRecord?.services || [], false).stages.map((item) => (
                       <label key={item.id} className={customer.choice}>
-                        <SelectionCheckbox label={item.name} disabled={!eligibleIds.includes(item.id)} checked={!eligibleIds.includes(item.id) || draft.services.includes(item.id)} onChange={(checked) => updateDraft('services', checked ? [...new Set([...draft.services, item.id])] : draft.services.filter((id) => id !== item.id))} />
-                        {item.name} · {item.minutes} min · {eligibleIds.includes(item.id) ? money(item.price) : 'Included in package'}
+                        <SelectionCheckbox label={item.name} disabled={!eligibleIds.includes(item.id)} checked={Boolean(packageRecord?.services.includes(item.id) || draft.services.includes(item.id))} onChange={(checked) => updateDraft('services', checked ? [...new Set([...draft.services, item.id])] : draft.services.filter((id) => id !== item.id))} />
+                        {item.name} · {item.minutes} {t('min')} · {eligibleIds.includes(item.id) ? money(item.price) : t('Included in package')}
                       </label>
                     ))}
                   </fieldset>
                 </>}
-                {sharedOperators.length ? <Field label="Shared staff (sample)">
+                {sharedOperators.length ? <Field label={t("Shared staff (sample)")}>
                   <select value={draft.sharedStaff === 'automatic' ? 'automatic' : sharedStaff} onChange={(event) => updateDraft('sharedStaff', event.target.value)}>
                     <option value="">{t("Choose staff")}</option>
-                    <option value="automatic">No preference · best fit (sample)</option>
+                    <option value="automatic">{t("No preference · best fit (sample)")}</option>
                     {sharedOperators.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.resource}</option>)}
                   </select>
                 </Field> : <>
-                  <p className={customer.muted}>Select qualified staff for each service; no shared staff is qualified for this combination.</p>
+                  <label className={customer.choice}><input type="checkbox" checked={draft.sharedStaff === 'automatic'} onChange={event => updateDraft('sharedStaff', event.target.checked ? 'automatic' : '')} /> {t("No preference / Best fit")}</label>
+                  <p className={customer.muted}>{t("Select qualified staff for each service; no shared staff is qualified for this combination.")}</p>
                   {bookingService.stages.map((stage) => <Field label={stage.name} key={stage.id}>
-                    <select value={draft.staffByService[stage.id] || ''} onChange={(event) => updateDraft('staffByService', { ...draft.staffByService, [stage.id]: event.target.value })}>
+                    <select disabled={draft.sharedStaff === 'automatic'} value={draft.staffByService[stage.id] || ''} onChange={(event) => updateDraft('staffByService', { ...draft.staffByService, [stage.id]: event.target.value })}>
                       <option value="">{t("Choose staff")}</option>
                       {appointmentStaffOptions([stage.id]).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.resource}</option>)}
                     </select>
                   </Field>)}
                 </>}
-                <Field label="Appointment date"><input type="date" min={SAMPLE_DATE} max={dateOffset(SAMPLE_DATE, Number(policy.maxAdvance))} value={draft.date} onChange={(event) => updateDraft('date', event.target.value)} /></Field>
+                <Field label={t("Appointment date")}><input type="date" min={SAMPLE_DATE} max={dateOffset(SAMPLE_DATE, Number(policy.maxAdvance))} value={draft.date} onChange={(event) => updateDraft('date', event.target.value)} /></Field>
                 <fieldset>
-                  <legend>Available time slots (sample)</legend>
+                  <legend>{t("Available time slots (sample)")}</legend>
                   <div className={styles.slotGrid}>
+                    {!policySlots(policy).some(available) && <p role="status">{t("No compatible sample time slots. Choose another date or staff.")}</p>}
                     {policySlots(policy).map((time) => <Button key={time} type="button" variant={draft.time === time ? 'primary' : 'outline'} disabled={!available(time)} aria-pressed={draft.time === time} onClick={() => { setDraft((old) => ({ ...old, time })); setConsent(false); }}>{time}</Button>)}
                   </div>
                 </fieldset>
               </div>
-              <DetailRow label="Estimated duration" value={`${bookingService.minutes} min`} />
+              <DetailRow label="Estimated duration" value={`${bookingService.minutes} ${t("min")}`} />
               <DetailRow label="Total price" value={money(bookingService.price)} />
             </Panel>
             {screen === 'booking' ? <>
               <Panel title="Phone verification">
                 <DetailRow label="Sample phone" value="+880 •••• 1234" />
                 {!verified ? <div className={styles.form}>
-                  <Button variant="outline" onClick={() => { setOtpSent(true); setMessage('Sample code: 123456. No SMS was sent.'); }}>Send sample code</Button>
+                  <Button variant="outline" onClick={() => { setOtpSent(true); setMessage('Sample code: 123456. No SMS was sent.'); }}>{t("Send sample code")}</Button>
                   {otpSent && <>
-                    <Field label="Verification code"><input value={otp} inputMode="numeric" maxLength={6} autoComplete="off" onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
-                    <Button variant="outline" onClick={verifyPhone}>Verify sample phone</Button>
+                    <Field label={t("Verification code")}><input value={otp} inputMode="numeric" maxLength={6} autoComplete="off" onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
+                    <Button variant="outline" onClick={verifyPhone}>{t("Verify sample phone")}</Button>
                   </>}
-                </div> : <StatusPill status="ACTIVE">Sample verified</StatusPill>}
+                </div> : <StatusPill status="ACTIVE">{t("Sample verified")}</StatusPill>}
               </Panel>
               <Button disabled={!valid || !verified} onClick={() => go('review')}>{t("Review appointment")}</Button>
-              <p className={customer.muted}>Booking alone does not create an active queue ticket.</p>
+              <p className={customer.muted}>{t("Booking alone does not create an active queue ticket.")}</p>
             </> : <>
               <Panel title="Confirm the new slot">
+                <DetailRow label="Original staff" value={Object.values(booking.staffByService || {}).map(id => operatorFor(id)?.name || id).join(' · ')} />
+                <DetailRow label="Proposed staff" value={Object.values(staffByService).map(id => operatorFor(id)?.name || id).join(' · ') || 'Not selected'} />
+                <label className={customer.choice}><input type="checkbox" checked={rescheduleFailure} onChange={event => setRescheduleFailure(event.target.checked)} /> {t("Simulate replacement failure")}</label>
                 <DetailRow label="New time" value={`${draft.date} · ${draft.time || 'Select a time'}`} />
                 <DetailRow label="Price difference" value={money(0)} />
-                <Field label="Hours before original appointment (sample)"><input type="number" min="0" value={hoursBefore} onChange={event => setHoursBefore(Math.max(0, Number(event.target.value)))} /></Field>
-                <Field label="Reason (sample)"><input value={changeReason} onChange={event => setChangeReason(event.target.value)} /></Field>
-                {!canReschedule && <p role="alert">Sample rescheduling cutoff or required reason has not been satisfied.</p>}
-                <label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I agree to the new time and staff.</label>
-                <p className={customer.muted}>The original appointment remains until a replacement is confirmed. Real availability and policy must be verified by the backend.</p>
+                <Field label={t("Hours before original appointment (sample)")}><input type="number" min="0" value={hoursBefore} onChange={event => setHoursBefore(Math.max(0, Number(event.target.value)))} /></Field>
+                <Field label={t("Reason (sample)")}><input value={changeReason} onChange={event => setChangeReason(event.target.value)} /></Field>
+                {!canReschedule && <p role="alert">{t("Sample rescheduling cutoff or required reason has not been satisfied.")}</p>}
+                <label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> {t("I agree to the new time and staff.")}</label>
+                <p className={customer.muted}>{t("The original appointment remains until a replacement is confirmed. Real availability and policy must be verified by the backend.")}</p>
               </Panel>
-              <Button disabled={!valid || !consent || !canReschedule} onClick={confirmReschedule}>Confirm sample reschedule</Button>
-              <Button variant="outline" onClick={() => go('confirmed')}>Keep original appointment</Button>
+              <Button disabled={!valid || !consent || !canReschedule} onClick={confirmReschedule}>{t("Confirm sample reschedule")}</Button>
+              <Button variant="outline" onClick={() => go('confirmed')}>{t("Keep original appointment")}</Button>
             </>}
           </>}
           {screen === 'review' && <>
             <Panel title="Appointment summary"><Summary booking={{ ...draft, staffByService, summary: bookingService }} /><DetailRow label="Phone verification" value="Sample verified" /></Panel>
-            <Button disabled={!verified || !valid} onClick={confirmBooking}>Confirm sample appointment</Button>
-            <Button variant="outline" onClick={() => go('booking')}>Edit selection</Button>
+            <Button disabled={!verified || !valid} onClick={confirmBooking}>{t("Confirm sample appointment")}</Button>
+            <Button variant="outline" onClick={() => go('booking')}>{t("Edit selection")}</Button>
           </>}
           {screen === 'confirmed' && booking && <>
-            <Panel title="Reservation details"><StatusPill status="ACTIVE">Reserved · Sample</StatusPill><Summary booking={booking} /><p className={customer.muted}>No active queue ticket yet. Real appointment reminders and cancellation policy require backend integration.</p></Panel>
-            <Button onClick={() => { setConsent(false); setArrivalOffset(0); go('checkin'); }}>Preview check-in</Button>
-            <Button variant="outline" onClick={startReschedule}>{t("Reschedule appointment")}</Button>
-            <Button variant="outline" onClick={() => { setConsent(false); go('cancelled'); }}>{t("Review cancellation")}</Button>
+            <Panel title="Reservation details"><StatusPill status="ACTIVE">{t(currentReservation?.status || 'Unknown')} · {t('Sample')}</StatusPill><Summary booking={booking} /><p className={customer.muted}>{t("No active queue ticket yet. Real appointment reminders and cancellation policy require backend integration.")}</p></Panel>
+            {currentReservation && (currentReservation.revision !== booking.revision || currentReservation.status !== booking.status) && <Button variant="outline" onClick={() => { setBooking(currentReservation); setMessage('Latest local reservation details loaded.'); }}>{t("Refresh sample reservation")}</Button>}
+            <Button disabled={currentReservation?.status !== 'Reserved'} onClick={() => { setConsent(false); setArrivalOffset(0); go('checkin'); }}>{t("Preview check-in")}</Button>
+            <Button disabled={currentReservation?.status !== 'Reserved'} variant="outline" onClick={startReschedule}>{t("Reschedule appointment")}</Button>
+            <Button disabled={currentReservation?.status !== 'Reserved'} variant="outline" onClick={() => { setConsent(false); go('cancelled'); }}>{t("Review cancellation")}</Button>
           </>}
           {screen === 'checkin' && booking && <>
-            <Panel title="Confirm arrival"><Summary booking={booking} /><p className={customer.muted}>Sample arrival window: {booking.policy.early} minutes early to {booking.policy.late} minutes late. Real rules require backend validation.</p><Field label="Arrival scenario (sample)"><select value={arrivalOffset} onChange={(event) => { setArrivalOffset(Number(event.target.value)); setConsent(false); }}><option value={-30}>Too early · 30 min before</option><option value={-10}>Early · within window</option><option value={0}>On time</option><option value={5}>Late · within window</option><option value={20}>Too late · 20 min after</option></select></Field>{!arrivalAllowed && <p role="alert" className={customer.warning}>Outside the sample check-in window. Review or reschedule; no ticket created.</p>}<label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I have arrived at this branch.</label></Panel>
-            <fieldset disabled={!arrivalAllowed}><Button disabled={!verified || !consent || booking.status !== 'Reserved'} onClick={() => { if (arrivalAllowed && booking.status === 'Reserved') { setBooking(old => ({ ...old, status: 'Checked in' })); go('ticket'); } }}>Preview confirmed check-in</Button></fieldset>
-            {booking.status === 'Reserved' && arrivalOffset > Number(booking.policy.noShow) && <Button variant="outline" onClick={() => { setBooking(old => ({ ...old, status: 'No-show' })); go('no-show'); }}>Apply sample no-show</Button>}
-            <Button variant="outline" onClick={() => go('confirmed')}>Back to appointment</Button>
+            <Panel title="Confirm arrival"><Summary booking={booking} /><p className={customer.muted}>{t("Sample arrival window")}: {booking.policy.early} {t("minutes early to")} {booking.policy.late} {t("minutes late. Real rules require backend validation.")}</p><Field label={t("Arrival scenario (sample)")}><select value={arrivalOffset} onChange={(event) => { setArrivalOffset(Number(event.target.value)); setConsent(false); }}><option value={-30}>{t("Too early · 30 min before")}</option><option value={-10}>{t("Early · within window")}</option><option value={0}>{t("On time")}</option><option value={5}>{t("Late · within window")}</option><option value={20}>{t("Too late · 20 min after")}</option></select></Field>{!arrivalAllowed && <p role="alert" className={customer.warning}>{t("Outside the sample check-in window. Review or reschedule; no ticket created.")}</p>}<label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> {t("I have arrived at this branch.")}</label></Panel>
+            <fieldset disabled={!arrivalAllowed}><Button disabled={!verified || !consent || booking.status !== 'Reserved' || currentReservation?.status !== 'Reserved'} onClick={() => { if (arrivalAllowed && booking.status === 'Reserved' && currentReservation?.status === 'Reserved') { commitReservation('checkin', { valid: true }, 'ticket'); } }}>{t("Preview confirmed check-in")}</Button></fieldset>
+            {currentReservation?.status === 'Reserved' && booking.status === 'Reserved' && arrivalOffset > Number(booking.policy.noShow) && <Button variant="outline" onClick={() => { commitReservation('no-show', { valid: true }, 'no-show'); }}>{t("Apply sample no-show")}</Button>}
+            <Button variant="outline" onClick={() => go('confirmed')}>{t("Back to appointment")}</Button>
           </>}
           {screen === 'ticket' && booking && <>
-            <Panel title="Sample check-in complete"><div className={customer.center}><StatusPill status="WAITING" /><div className={customer.token}>A-034</div><strong>{booking.summary.name}</strong></div><DetailRow label="Assigned staff" value={Object.values(booking.staffByService).map((id) => operatorFor(id)?.name).filter(Boolean).join(' · ')} /><DetailRow label={t("People ahead")} value="Not available" /><p className={customer.muted}>Illustrative ticket only. No real queue position or ticket was created.</p></Panel>
-            <Button variant="outline" onClick={reset}>Start another preview</Button>
+            <Panel title="Sample check-in complete"><div className={customer.center}><StatusPill status="WAITING">{t("WAITING")}</StatusPill><div className={customer.token}>A-034</div><strong>{booking.summary.name}</strong></div><DetailRow label="Assigned staff" value={Object.values(booking.staffByService).map((id) => operatorFor(id)?.name).filter(Boolean).join(' · ')} /><DetailRow label={t("People ahead")} value="Not available" /><p className={customer.muted}>{t("Illustrative ticket only. No real queue position or ticket was created.")}</p></Panel>
+            <Button variant="outline" onClick={reset}>{t("Start another preview")}</Button>
           </>}
           {screen === 'cancelled' && booking && <>
-            <Panel title={t("Review cancellation")}><Summary booking={booking} /><p>Sample cancellation cutoff: {booking.policy.cancelCutoff} hours before arrival. Real cutoff, fees and refunds require an approved policy; no payment execution.</p><label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> Confirm sample cancellation.</label>
-            <Field label="Hours before appointment (sample)"><input type="number" min="0" value={hoursBefore} onChange={event => setHoursBefore(Math.max(0, Number(event.target.value)))} /></Field>
-            <Field label="Reason (sample)"><input value={changeReason} onChange={event => setChangeReason(event.target.value)} /></Field>
-            {!canCancel && <p role="alert">Sample cancellation cutoff or required reason has not been satisfied.</p>}
+            <Panel title={t("Review cancellation")}><Summary booking={booking} /><p>{t("Sample cancellation cutoff")}: {booking.policy.cancelCutoff} {t("hours before arrival. Real cutoff, fees and refunds require an approved policy; no payment execution.")}</p><label className={customer.choice}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> {t("Confirm sample cancellation.")}</label>
+            <Field label={t("Hours before appointment (sample)")}><input type="number" min="0" value={hoursBefore} onChange={event => setHoursBefore(Math.max(0, Number(event.target.value)))} /></Field>
+            <Field label={t("Reason (sample)")}><input value={changeReason} onChange={event => setChangeReason(event.target.value)} /></Field>
+            {!canCancel && <p role="alert">{t("Sample cancellation cutoff or required reason has not been satisfied.")}</p>}
             </Panel>
-            <Button disabled={!consent || !canCancel} onClick={() => { if (!canCancel) return; setBooking(old => ({ ...old, status: 'Cancelled' })); go('cancelled-done'); }}>Cancel sample appointment</Button>
-            <Button variant="outline" onClick={() => go('confirmed')}>Keep appointment</Button>
+            <Button disabled={!consent || !canCancel} onClick={() => { if (!canCancel) return; commitReservation('cancel', { valid: true }, 'cancelled-done'); }}>{t("Cancel sample appointment")}</Button>
+            <Button variant="outline" onClick={() => go('confirmed')}>{t("Keep appointment")}</Button>
           </>}
-          {screen === 'no-show' && <Panel title="Sample no-show"><p>No queue ticket was issued.</p><Button onClick={reset}>Start another preview</Button></Panel>}
-          {screen === 'cancelled-done' && <Panel title={t("Sample reservation cancelled")}><p>No queue ticket or refund was issued.</p><Button onClick={reset}>Start another preview</Button></Panel>}
-          {message && <div className={customer.notice} role="status">{message}</div>}
-          <Link className="btn btn-outline" href="/preview/customer">Back to customer design preview</Link>
+          {screen === 'no-show' && <Panel title="Sample no-show"><p>{t("No queue ticket was issued.")}</p><Button onClick={reset}>{t("Start another preview")}</Button></Panel>}
+          {screen === 'cancelled-done' && <Panel title={t("Sample reservation cancelled")}><p>{t("No queue ticket or refund was issued.")}</p><Button onClick={reset}>{t("Start another preview")}</Button></Panel>}
+          {message && <div className={customer.notice} role="status">{t(message)}</div>}
+          <Link className="btn btn-outline" href="/preview/customer">{t("Back to customer design preview")}</Link>
         </div>
       </main>
     </div>

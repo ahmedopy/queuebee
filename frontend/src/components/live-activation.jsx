@@ -1,0 +1,32 @@
+'use client';
+import {useState} from 'react';
+import {api} from '@/lib/api';
+import {Button, ErrorNotice, Modal, Notice} from '@/components/ui';
+import styles from './service-workspace.module.css';
+
+export default function LiveActivation({kind,ids,isActive,businessId,onClose,onApplied}){
+ const [review,setReview]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(null);
+ const action=isActive?'Activate':'Deactivate';
+ async function submit(apply){
+   if(busy)return;
+   setBusy(true);setError(null);
+   try{
+     const data={kind,ids:ids.map(Number),is_active:isActive,apply,...(apply?{expected:review.expected}:{})};
+     const result=await api('/configuration/bulk-activation/',{method:'POST',params:{business:businessId},data});
+     if(apply){if(!result.applied)throw new Error('Server did not confirm changes.');await onApplied();}
+     else setReview(result);
+   }catch(e){setError(e);setReview(null);}finally{setBusy(false);}
+ }
+ return <Modal open title={`${action} selected ${kind}`} onClose={()=>!busy&&onClose()}>
+  <Notice>{ids.length} selected. The server validates permissions, plan capacity, active tickets and combined impact before saving.</Notice>
+  <ErrorNotice error={error}/>
+  {review&&<div className={styles.bulkPreview}>
+    <p role="status">{review.rows.filter(r=>r.changed).length} changes · {review.rows.filter(r=>!r.changed).length} unchanged. No records changed yet.</p>
+    {review.rows.map(r=><div key={r.id}><span>Record #{r.id}</span><strong>{r.before?'Active':'Inactive'} → {r.is_active?'Active':'Inactive'}</strong></div>)}
+  </div>}
+  <div className={styles.actions}><Button size="sm" disabled={busy||ids.length>100} onClick={()=>submit(false)}>Review on server</Button>
+   {review&&<Button size="sm" disabled={busy} onClick={()=>submit(true)}>Apply validated changes</Button>}
+   <Button size="sm" variant="outline" disabled={busy} onClick={onClose}>Close</Button></div>
+  {ids.length>100&&<Notice>Select no more than 100 records at a time.</Notice>}
+ </Modal>;
+}

@@ -1,0 +1,83 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
+import { useLive } from '@/hooks/use-live';
+import { Button, Field, ErrorNotice, Notice } from '@/components/ui';
+import { useCustomerLanguage } from '@/hooks/use-customer-language';
+import styles from './customer-journey.module.css';
+import CustomerIdentityLive from './customer-identity-live';
+import BranchRecommendationsLive from './branch-recommendations-live';
+import CustomerAppointmentLive from './customer-appointment-live';
+
+export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId}) {
+  const router=useRouter();
+  const {t}=useCustomerLanguage();
+  const [mode,setMode]=useState('automatic');
+  const [staff,setStaff]=useState({});
+  const [packageId,setPackageId]=useState('');
+  const [quote,setQuote]=useState(null);
+  const [error,setError]=useState(null);
+  const ids=services.map(s=>Number(s.branch_service_id || s.id));
+  const key=ids.join(',');
+  const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id}}))),[base,key],15000);
+  const {data: catalog}=useLive(()=>api(`${base}/packages/`),[base],15000);
+  const packages=(catalog?.packages||[]).filter(p=>p.branch_service_ids.length===ids.length&&p.branch_service_ids.every(id=>ids.includes(id)));
+  const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:mode==='preferred'?Number(staff[id]||0):null}));
+  const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id)));
+  const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null});
+  const activeQuote=quote?.selectionKey===selectionKey?quote:null;
+  async function review(){
+    setBusy(true);setError(null);setQuote(null);
+    try{
+      const result=await api(`${base}/journey-quote/`,{method:'POST',data:JSON.parse(selectionKey)});
+      setQuote({...result,selectionKey});
+    }catch(e){setError(e);}finally{setBusy(false);}
+  }
+  async function join(){
+    if(!activeQuote||!valid||!activeQuote.join_enabled)return;
+    setBusy(true);setError(null);
+    const pendingKey=`qb_journey_pending_${base}_${activeQuote.quote_hash}_${selectionKey}`;
+    try{
+      let id=sessionStorage.getItem(pendingKey);
+      if(!id){id=requestId();sessionStorage.setItem(pendingKey,id);}
+      const result=await api(`${base}/journeys/`,{method:'POST',data:{...JSON.parse(selectionKey),quote_hash:activeQuote.quote_hash,request_id:id}});
+      if(!result?.tracking_token)throw new Error('Missing journey tracking token.');
+      sessionStorage.removeItem(pendingKey);
+      router.push(`/journey/${result.tracking_token}`);
+    }catch(e){
+      setError(e);
+      if(e.code==='QUOTE_CHANGED')setQuote(null);
+    }finally{setBusy(false);}
+  }
+  if(!ids.length)return null;
+  return <div className={styles.stack}>
+    <ErrorNotice error={error||optionsError}/>
+    <fieldset className={styles.staffPreference} disabled={busy}>
+      <legend>{t('Staff preference')}</legend>
+      <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='automatic'} onChange={()=>{setMode('automatic');setQuote(null);}}/>{t('No preference — Best fit')}</label>
+      <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='preferred'} onChange={()=>{setMode('preferred');setQuote(null);}}/>{t('Choose preferred staff')}</label>
+      {mode==='preferred'&&services.map((service,i)=><Field key={ids[i]} label={service.name}>
+        <select value={staff[ids[i]]||''} disabled={loading||!!optionsError} onChange={e=>{setStaff(prev=>({...prev,[ids[i]]:e.target.value}));setQuote(null);}}>
+          <option value="">{t('Preferred staff')}</option>
+          {(options?.[i]?.staff||[]).map(m=><option key={m.id} value={m.id}>{m.display_name}{m.average_rating!=null?` · ${m.average_rating}/5 (${m.review_count})`:''}</option>)}
+        </select>
+      </Field>)}
+    </fieldset>
+    {packages.length>0&&<Field label={t('Package offer')}><select value={packageId} disabled={busy} onChange={e=>{setPackageId(e.target.value);setQuote(null);}}><option value="">{t('Individual services')}</option>{packages.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
+    {ids.length>10&&<Notice tone="warning">{t('Select no more than 10 services.')}</Notice>}
+    <CustomerIdentityLive base={base} disabled={busy} onChange={()=>setQuote(null)}/>
+    <BranchRecommendationsLive base={base} ids={ids} busy={busy}/>
+    <CustomerAppointmentLive base={base} selections={selections} packageId={packageId?Number(packageId):null} requestId={requestId} disabled={busy}/>
+    {activeQuote&&<section className={styles.panel}>
+      <h2>{t('Review your visit')}</h2>
+      <div className={styles.row}><span>{t('Subtotal')}</span><strong>{activeQuote.price_snapshot.currency} {activeQuote.price_snapshot.subtotal}</strong></div>
+      <div className={styles.row}><span>{t('Discount')}</span><strong>{activeQuote.price_snapshot.discount}</strong></div>
+      <div className={styles.row}><span>{t('First-time bonus')}</span><strong>{activeQuote.price_snapshot.currency} {activeQuote.price_snapshot.bonus}</strong></div>
+      <div className={styles.row}><span>{t('Total')}</span><strong>{activeQuote.price_snapshot.total}</strong></div>
+      {!activeQuote.join_enabled&&<Notice tone="warning">{t('Before-service payment is not available yet.')}</Notice>}
+    </section>}
+    <Button onClick={review} loading={busy} disabled={!valid}>{t('Review price and availability')}</Button>
+    {activeQuote&&<Button onClick={join} loading={busy} disabled={!valid||!activeQuote.join_enabled}>{t('Join selected services')}</Button>}
+  </div>;
+}

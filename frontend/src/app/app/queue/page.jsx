@@ -9,6 +9,7 @@ import {
   PhoneCall,
   RefreshCw
 } from 'lucide-react';
+
 import Link from 'next/link';
 import NextStep from '@/components/next-step';
 import QueueOperations from '@/components/queue-operations';
@@ -22,6 +23,7 @@ import {
   Panel,
   StatusPill
 } from '@/components/ui';
+
 import { api, apiAll } from '@/lib/api';
 import { getAuthorizedBranches } from '@/lib/branch-access';
 import { todayDhaka } from '@/lib/format.mjs';
@@ -69,15 +71,21 @@ export default function Queue({ contextBranchId = null } = {}) {
     [error, setError] = useState(null),
     [busy, setBusy] = useState(''),
     [closeDay, setCloseDay] = useState(null);
+
   const contextual = contextBranchId != null;
+
+
   const canView = can('queue', 'view') && (!contextual || (can('branches', 'view') && canAccessBranch(contextBranchId))),
     canEdit = can('queue', 'edit'),
     canOperateCounters = can('counters', 'edit');
+
+
   useEffect(() => {
     if (contextual) return;
     const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('branch') : null;
     if (query) setBranchId(query);
   }, [contextual]);
+
   const {
     data,
     loading,
@@ -152,7 +160,8 @@ export default function Queue({ contextBranchId = null } = {}) {
   const groups = {
     WAITING: [],
     CALLED: [],
-    SERVING: []
+    SERVING: [],
+    HOLD: []
   };
   for (const t of tickets) if (groups[t.status]) groups[t.status].push(t);
   for (const key of Object.keys(groups)) groups[key].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
@@ -288,6 +297,7 @@ export default function Queue({ contextBranchId = null } = {}) {
               canEdit={canEdit}
               busy={busy}
               act={act}
+              onRefresh={refresh}
               stale={Boolean(loadError)}
               renderCounters={(visibleCounters, renderToken, focusControl) => (
                 <Panel title="Service counters" action={focusControl}>

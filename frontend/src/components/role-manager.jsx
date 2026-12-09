@@ -1,5 +1,7 @@
 'use client';
 
+import { rowActivationProps } from '@/lib/row-activation.mjs';
+
 import { useState } from 'react';
 import { Plus, Shield, Trash2 } from 'lucide-react';
 
@@ -189,7 +191,10 @@ export default function RoleManager({
                       ).length;
 
                       return (
-                        <tr key={role.id || role.code}>
+                        <tr
+                          key={role.id || role.code}
+                          {...rowActivationProps(role.code !== 'OWNER' ? () => open(role) : null, `Edit ${role.name}`)}
+                        >
                           {selection.enabled && <td>{selection.checkbox(role.id, `Select ${role.name}`)}</td>}
                           <td className="cell-main">
                             {role.name}

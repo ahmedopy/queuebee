@@ -1234,3 +1234,117 @@ html:has(.app-frame) {
   .error-toast button { width: 44px; height: 44px; }
   .error-toast-host { top: max(10px, env(safe-area-inset-top)); }
 }
+
+/* Compact record-list toolbar: opt-in only on management lists. */
+.app-content .record-toolbar {
+  display: flex;
+  flex: 1 1 480px;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  width: auto;
+}
+
+.app-content .record-toolbar-standalone {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+/* Keep management filters close to the top of their own panel, without
+   changing padding or spacing for unrelated cards and forms. */
+.app-content .panel:has(> .record-toolbar, > div > .record-toolbar, > .report-filter-row) {
+  padding-block-start: 10px;
+}
+
+.app-content .panel-heading:has(> .record-toolbar) {
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.app-content .panel-heading:has(+ .record-toolbar, + .filter-row) {
+  margin-bottom: 6px;
+}
+
+.app-content .compact-toolbar:has(> .pill-tabs) {
+  margin-bottom: 8px;
+}
+
+.app-content .queue-filter-header {
+  row-gap: 6px;
+  margin-bottom: 8px;
+}
+
+@media (min-width: 1100px) {
+  .app-content .report-filter-panel {
+    row-gap: 6px;
+  }
+
+  .app-content .report-filter-panel .panel-heading:has(+ .filter-row) {
+    margin-bottom: 0;
+  }
+}
+
+.app-content .record-toolbar > .search-field {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 300px;
+  min-height: 34px;
+  margin-inline-end: auto;
+  padding: 5px 9px;
+}
+
+.app-content .record-toolbar > .filter-select {
+  flex: 0 1 148px;
+  width: auto;
+  min-width: 120px;
+  max-width: 220px;
+  min-height: 34px;
+  padding: 5px 9px;
+}
+
+.app-content .record-toolbar > .btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+}
+
+@media (max-width: 540px) {
+  .app-content .record-toolbar {
+    flex-basis: 100%;
+    width: 100%;
+  }
+
+  .app-content .record-toolbar > .search-field {
+    flex: 1 1 100%;
+    max-width: none;
+    margin-inline-end: 0;
+    min-height: 44px;
+  }
+
+  .app-content .record-toolbar > .filter-select {
+    flex: 1 1 130px;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .app-content .record-toolbar > .btn {
+    min-height: 44px;
+    white-space: normal;
+    max-width: 100%;
+  }
+}
+
+/* Only explicitly opted-in record rows open their existing modal. */
+.data-table tbody tr[data-clickable-row='true'] {
+  cursor: pointer;
+}
+
+.data-table tbody tr[data-clickable-row='true']:hover {
+  background: var(--teal-light);
+}
+
+.data-table tbody tr[data-clickable-row='true']:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}

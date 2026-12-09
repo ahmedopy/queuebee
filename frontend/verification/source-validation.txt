@@ -1,2 +1,0 @@
-Parsed 106 JS/JSX/MJS files and resolved static local imports. Parsed 9 CSS files.
-No parsing or local import path errors.

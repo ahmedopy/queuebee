@@ -6,7 +6,7 @@ import { usePreviewState } from '@/hooks/use-preview-state';
 import { Button, Field, Modal, Notice, Panel, StatusPill, TableWrap, Toggle } from '@/components/ui';
 import { useWorkspace } from '@/components/auth-context';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from './bulk-selection';
-import { applyHours, exampleHours, validateHours, BRANCH_TRANSITIONS, SAMPLE_BUSINESS_DEFAULTS, inheritedSampleHours, effectiveSampleSetting } from '@/lib/branch-policy.mjs';
+import { applyHours, exampleHours, validateHours, BRANCH_TRANSITIONS, SAMPLE_BUSINESS_DEFAULTS, inheritedSampleHours, effectiveSampleSetting, branchPreviewDefaults } from '@/lib/branch-policy.mjs';
 import styles from './branch-policy.module.css';
 const DEFAULTS = {
   timezone: 'Asia/Dhaka',
@@ -43,7 +43,8 @@ function PreviewLabel() {
 }
 export default function BranchPolicy({
   branch,
-  onEdit
+  onEdit,
+  tickets
 }) {
   const {
     business,
@@ -56,15 +57,33 @@ export default function BranchPolicy({
   const [nextLifecycle, setNextLifecycle] = useState('');
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [transferChoice, setTransferChoice] = useState('');
+  const [alternativeChoice, setAlternativeChoice] = useState('');
+  const [closureReview, setClosureReview] = useState(false);
+  const impactCount = status => Array.isArray(tickets) ? new Set(tickets.filter(ticket => ticket.status === status).map(ticket => String(ticket.id))).size : 'Unknown';
   const [sharedDefaults] = usePreviewState(`business-defaults:${business?.id}`, SAMPLE_BUSINESS_DEFAULTS);
-  const [hoursDraft, setHours] = useState(exampleHours);
-  const [policyDraft, setPolicy] = useState(DEFAULTS);
-  const [overrides, setOverrides] = useState({});
-  const [scheduleOverride, setScheduleOverride] = useState(false);
-  const inherited = { ...DEFAULTS, timeout: sharedDefaults.timeout };
+  const [branchDrafts, setBranchDrafts] = usePreviewState(`branch-defaults:${business?.id}`, {});
+  const stored = branchDrafts[String(branch.id)] || {};
+  const [, setAudit] = usePreviewState(`settings-audit:${business?.id}`, []);
+  function updateStored(key, value) {
+    setBranchDrafts(old => {
+      const record = old[String(branch.id)] || {};
+      const fallback = { hours: exampleHours(), policy: DEFAULTS, overrides: {}, scheduleOverride: false, holidays: [] };
+      return { ...old, [String(branch.id)]: { ...record, [key]: typeof value === 'function' ? value(record[key] ?? fallback[key]) : value } };
+    });
+  }
+  const hoursDraft = stored.hours || exampleHours();
+  const policyDraft = stored.policy || DEFAULTS;
+  const overrides = stored.overrides || {};
+  const scheduleOverride = stored.scheduleOverride === true;
+  const setHours = value => updateStored('hours', value);
+  const setPolicy = value => updateStored('policy', value);
+  const setOverrides = value => updateStored('overrides', value);
+  const setScheduleOverride = value => updateStored('scheduleOverride', value);
+  const inherited = branchPreviewDefaults(sharedDefaults);
   const policy = Object.fromEntries(Object.keys(DEFAULTS).map(key => [key, effectiveSampleSetting(inherited[key], policyDraft[key], overrides[key])]));
   const hours = scheduleOverride ? hoursDraft : inheritedSampleHours(sharedDefaults);
-  const [holidays, setHolidays] = useState([]);
+  const holidays = stored.holidays || [];
+  const setHolidays = value => updateStored('holidays', value);
   const [holiday, setHoliday] = useState({
     date: '',
     name: ''
@@ -77,20 +96,35 @@ export default function BranchPolicy({
   const holidaySelection = useBulkSelection(canEdit ? holidays.map(item => item.date) : [], `holidays:${branch.id}`);
   const invalidDays = validateHours(hours);
   const invalidPolicy = [policy.capacity, policy.timeout, ...(policy.remote ? [policy.distance, policy.arrival, policy.remoteLimit] : [])].some(value => !Number.isFinite(Number(value)) || Number(value) <= 0 || !String(value).trim());
+  function auditChange(group, before, after, beforeSource, afterSource) {
+    if (JSON.stringify(before) === JSON.stringify(after) && beforeSource === afterSource) return;
+    setAudit(old => [{ id: (old[0]?.id || 0) + 1, section: 'Branch override', scope: 'Local branch preview', changes: [{ branchId: String(branch.id), group, before: { value: before, source: beforeSource }, after: { value: after, source: afterSource } }] }, ...old]);
+  }
   const set = (key, value) => {
+    if (!canEdit) return;
+    auditChange(key, policy[key], value, overrides[key] ? 'Override' : 'Inherited', 'Override');
     setPolicy(old => ({ ...old, [key]: value }));
     setOverrides(old => ({ ...old, [key]: true }));
   };
   function resetField(key) {
+    auditChange(key, policy[key], inherited[key], overrides[key] ? 'Override' : 'Inherited', 'Inherited');
     setPolicy(old => ({ ...old, [key]: DEFAULTS[key] }));
     setOverrides(old => ({ ...old, [key]: false }));
   }
-  const updateDay = (day, key, value) => {
+  function updateSchedule(nextHours) {
+    auditChange('hours', hours, nextHours, scheduleOverride ? 'Override' : 'Inherited', 'Override');
     setScheduleOverride(true);
-    setHours(hours.map(row => row.day === day ? { ...row, [key]: value } : row));
-  };
-  function reset() {
+    setHours(nextHours);
+  }
+  const updateDay = (day, key, value) => updateSchedule(hours.map(row => row.day === day ? { ...row, [key]: value } : row));
+  function resetSchedule() {
+    auditChange('hours', hours, inheritedSampleHours(sharedDefaults), scheduleOverride ? 'Override' : 'Inherited', 'Inherited');
     setHours(exampleHours());
+    setScheduleOverride(false);
+  }
+  function reset() {
+    resetSchedule();
+    Object.keys(overrides).filter(key => overrides[key]).forEach(key => auditChange(key, policy[key], inherited[key], 'Override', 'Inherited'));
     setPolicy(DEFAULTS);
     setOverrides({});
     setScheduleOverride(false);
@@ -102,6 +136,8 @@ export default function BranchPolicy({
     setReason('');
     setUntil('');
     setTransferChoice('');
+    setAlternativeChoice('');
+    setClosureReview(false);
     setDialog(action);
   }
   if (!can('branches', 'view') || !canAccessBranch(branch.id)) return null;
@@ -325,9 +361,9 @@ export default function BranchPolicy({
         </div>
       ))}
       <div className={styles.row}>
-        <span>Weekly hours / holidays</span>
+        <span>Weekly hours</span>
         <span>{scheduleOverride ? 'Branch override' : 'Inherited from business default'}</span>
-        {canEdit && <Button size="sm" variant="outline" onClick={() => { setHours(exampleHours()); setHolidays([]); setScheduleOverride(false); }}>Use business default</Button>}
+        {canEdit && <Button size="sm" variant="outline" onClick={resetSchedule}>Use business default</Button>}
       </div>
     </Panel>
     <Panel title="Branch lifecycle · Preview only">
@@ -381,8 +417,7 @@ export default function BranchPolicy({
           day: 'selected'
         }]).length)}
           onClick={() => {
-          setScheduleOverride(true);
-          setHours(applyHours(hours, days.selected, batch));
+          updateSchedule(applyHours(hours, days.selected, batch));
           setDialog('');
         }}
         >Apply to draft</Button>
@@ -413,7 +448,7 @@ export default function BranchPolicy({
           size="sm"
           disabled={!holiday.date || !holiday.name.trim() || holidays.some(item => item.date === holiday.date)}
           onClick={() => {
-          setScheduleOverride(true);
+          auditChange('holidays', holidays, [...holidays, holiday], 'Local exceptions', 'Local exceptions');
           setHolidays(old => [...old, holiday]);
           setHoliday({
             date: '',
@@ -425,7 +460,7 @@ export default function BranchPolicy({
           <SelectAll selection={holidaySelection} label="Select all holiday dates" />
           <BulkActions selection={holidaySelection} actions={[
             { label: 'Remove selected from draft', onSelect: () => {
-              setScheduleOverride(true);
+              auditChange('holidays', holidays, holidays.filter(item => !holidaySelection.has(item.date)), 'Local exceptions', 'Local exceptions');
               setHolidays((old) => old.filter((item) => !holidaySelection.has(item.date)));
               holidaySelection.clear();
             } },
@@ -452,20 +487,29 @@ export default function BranchPolicy({
         {dialog === 'Temporary closure' && <Field label="Proposed reopening">
           <input type="datetime-local" value={until} onChange={event => setUntil(event.target.value)} />
         </Field>}
-        <Row label="Waiting tickets affected" value="Unknown" />
-        <Row label="Called tickets affected" value="Unknown" />
-        <Row label="Serving tickets affected" value="Unknown · separate resolution required" />
+        <Row label="Waiting tickets affected" value={impactCount('WAITING')} />
+        <Row label="Called tickets affected" value={impactCount('CALLED')} />
+        <Row label="Serving tickets affected" value={`${impactCount('SERVING')} · separate resolution required`} />
         {dialog === 'Emergency closure' && <>
           <p className={styles.note}>Closure scope: {branch.name} only. No verified alternative branch availability is supplied.</p>
+          <Field label="Illustrative alternative (not verified)">
+            <select value={alternativeChoice} onChange={event => { setAlternativeChoice(event.target.value); setTransferChoice(''); setClosureReview(false); }}>
+              <option value="">No verified alternative</option>
+              <option value="compatible">Example branch · compatible service and open</option>
+              <option value="unavailable">Example branch · unavailable</option>
+            </select>
+          </Field>
           <Field label="Illustrative customer transfer decision">
             <select value={transferChoice} onChange={(event) => setTransferChoice(event.target.value)}>
               <option value="">Choose sample decision</option>
-              <option value="accept">Accept transfer</option>
+              <option value="accept" disabled={alternativeChoice !== 'compatible'}>Accept transfer</option>
               <option value="decline">Decline</option>
             </select>
           </Field>
           {transferChoice && <p className={styles.note}>{transferChoice === 'accept' ? 'Backend must verify same service and open destination before moving the ticket.' : 'Original ticket remains; staff must review resolution.'} No ticket changed.</p>}
         </>}
+        <Button size="sm" variant="outline" disabled={!reason.trim() || (dialog === 'Temporary closure' && !until) || (dialog === 'Emergency closure' && !transferChoice)} onClick={() => setClosureReview(true)}>Review sample impact</Button>
+        {closureReview && <Notice tone="info">Local review only. {dialog === 'Pause admissions' ? 'New joins would be paused; existing tickets would remain.' : transferChoice === 'accept' ? 'Illustrative accepted alternative requires a verified replacement before releasing the original.' : 'Original records remain; ongoing work needs separate resolution.'}</Notice>}
         <Notice>Existing tickets remain unchanged. Alternative branches require eligibility and customer consent. No automatic transfer or cancellation.</Notice>
         <p className={styles.note}>
           {reason.trim() && (dialog !== 'Temporary closure' || until) ? 'Draft reason recorded in this preview only.' : 'Enter a reason and reopening time if required to complete the preview.'}

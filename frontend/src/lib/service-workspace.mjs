@@ -104,3 +104,15 @@ export function branchEligibilitySnapshot(branch, services, offerings, counters,
   }
   return { activeServices, usable, configuredCounters: localCounters?.length ?? null };
 }
+
+export function advancedServiceErrors(draft) {
+  const errors = [];
+  for (const key of ['price','duration','capacity','noShow']) {
+    if (draft[key] === '') continue;
+    const value = Number(draft[key]);
+    if (!Number.isFinite(value) || (key === 'price' ? value < 0 : !Number.isInteger(value) || value < 1)) errors.push(`${key}: enter a valid ${key === 'price' ? 'non-negative amount' : 'positive whole number'}.`);
+  }
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!time.test(draft.opens) || !time.test(draft.closes) || draft.opens >= draft.closes) errors.push('Service hours must be chronological.');
+  return errors;
+}

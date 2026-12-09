@@ -88,7 +88,7 @@ export default function Track() {
                 description={t("This tracking link may be invalid, or the ticket may no longer exist.")}
               />
               : <>
-                <section className="ticket-hero" aria-label="Ticket status">
+                <section className="ticket-hero" aria-label={t("Ticket status")}>
                   {loadError && (
                     <Notice tone="warning">
                       {t("Connection interrupted. This is the last known status, not current queue progress.")}
@@ -102,7 +102,7 @@ export default function Track() {
                   <StatusPill status={data.status}>{t(data.status)}</StatusPill>
                   <h2 style={{ fontSize: 21, margin: '16px 0 5px' }}>{t(message.title)}</h2>
                   <p>{t(message.detail)}</p>
-                  <strong className={styles.selectedName}>{data.service_name || "Service"}</strong>
+                  <strong className={styles.selectedName}>{data.service_name || t("Service")}</strong>
                   <div className="ticket-progress">
                     {['Joined', 'Called', 'Being served'].map((s, i) => <div className={progress > i ? 'past' : progress === i ? 'current' : ''} key={s}>{t(s)}</div>)}
                   </div>
@@ -117,13 +117,13 @@ export default function Track() {
                   <div className="ticket-detail">
                     <span>{t("Assigned counter")}</span>
                     <strong>
-                      {data.counter_number != null ? `Counter ${data.counter_number}` : 'Not called yet'}
+                      {data.counter_number != null ? `${t("Counter")} ${data.counter_number}` : t("Not called yet")}
                     </strong>
                   </div>
                   <div className="ticket-detail">
                     <span>{t("Service")}</span>
                     <strong style={{ fontSize: 14 }}>
-                      {data.service_name || 'Service'}
+                      {data.service_name || t("Service")}
                     </strong>
                   </div>
                   <div className="ticket-detail">
