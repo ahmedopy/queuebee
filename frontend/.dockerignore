@@ -1,0 +1,105 @@
+# Dependencies
+node_modules
+**/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build outputs and caches
+.next
+out
+dist
+.build
+.cache
+*.tsbuildinfo
+.eslintcache
+
+# Private environment configuration (inject via Docker instead)
+.env
+.env.*
+**/.env
+**/.env.*
+local.env
+local.env.*
+**/local.env
+**/local.env.*
+
+# Version control
+.git
+.gitignore
+.gitattributes
+.gitmodules
+
+# IDE and OS metadata
+.vscode
+.idea
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Test artifacts
+coverage
+.nyc_output
+*.cover
+*.lcov
+jest-cache
+playwright-report
+test-results
+cypress/videos
+cypress/screenshots
+browser_test_artifacts
+
+# Logs and temporary files
+*.log
+*.log.*
+logs
+*.tmp
+*.temp
+tmp
+temp
+
+# Docker configuration (not needed inside application image)
+Dockerfile*
+docker-compose*
+compose.yml
+compose.yaml
+compose.*.yml
+compose.*.yaml
+.dockerignore
+
+# Secrets
+*.pem
+*.key
+*.crt
+*.cert
+*.p12
+*.pfx
+*.der
+*.csr
+*.p8
+id_rsa*
+id_dsa*
+id_ed25519*
+secrets
+keys
+config/local.*
+
+# User-generated or temporary assets
+public/uploads
+public/temp
+
+# Backups
+*.bak
+*.backup
+*.zip
+*.tar
+*.tar.gz
+
+# Keep package.json, package-lock.json, next.config.mjs and source files.

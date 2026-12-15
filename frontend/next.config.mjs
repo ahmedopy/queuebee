@@ -1,4 +1,3 @@
-
 /** @type {import('next').NextConfig} */
 
 const nextConfig = {
@@ -7,9 +6,10 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,
 
   async rewrites() {
-    const target =
+    const target = (
       process.env.DJANGO_API_ORIGIN ||
-      "http://127.0.0.1:8000";
+      "http://127.0.0.1:8000"
+    ).replace(/\/+$/, "");
 
     return [
       {

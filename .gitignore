@@ -1,0 +1,45 @@
+
+
+# Merge into existing root .gitignore
+/deploy/env/*.env
+/deploy/compose/image-tags.env
+/deploy/compose/candidate.env
+/backend/local.env
+/backend/.env
+/backend/db.sqlite3
+/backend/media/
+*.pem
+*.key
+*.dump
+*.sql.gz
+/deploy/backups/
+/deploy/logs/
+
+# QueueBee runtime environment files
+/backend/local.env
+/deploy/env/backend.env
+/deploy/env/postgres.env
+/deploy/compose/image-tags.env
+/deploy/compose/candidate.env
+
+# Production runtime directories
+/deploy/backups/
+/deploy/logs/
+/deploy/releases/
+/deploy/incoming/
+
+# Infrastructure configuration helper files
+/gitignore.additions
+/gitattributes.additions
+
+# Python dependencies and generated files
+/backend/venv/
+/backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend dependencies and generated files
+/frontend/node_modules/
+/frontend/.next/
+/frontend/out/

@@ -1,0 +1,114 @@
+name: QueueBee production
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: queuebee-production
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: queuebee
+          POSTGRES_USER: queuebee
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: backend
+        env:
+          APP_ENV: production
+          QUEUEBEE_IDENTITY_KEY: ci-only-identity-key-not-for-production-1234567890
+          DB_SSL_REQUIRE: 'false'
+          SECRET_KEY: ci-only-not-real-1234567890-abcdefghijklmnopqrstuvwxyz-1234567890
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          FRONTEND_URL: https://queuebee.getlogicgate.com
+          POSTGRES_DB: queuebee
+          POSTGRES_USER: queuebee
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_HOST: localhost
+          REDIS_URL: redis://localhost:6379/0
+          CACHE_REDIS_URL: redis://localhost:6379/1
+          TRUST_PROXY_SSL_HEADER: 'true'
+          SECURE_SSL_REDIRECT: 'false'
+        run: |
+          pip install -r requirements.txt
+          python manage.py check --deploy
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+          python manage.py seed_plans
+          python manage.py test
+      - working-directory: frontend
+        run: |
+          npm ci
+          if compgen -G 'tests/*.test.mjs' >/dev/null; then npm test; else echo '::warning::Frontend test suite absent'; fi
+          npm run build
+      - run: |
+          for f in deploy/scripts/*.sh; do bash -n "$f"; done
+          cp deploy/env/backend.env.example deploy/env/backend.env
+          cp deploy/env/postgres.env.example deploy/env/postgres.env
+          printf 'BACKEND_IMAGE=queuebee/backend:ci\nFRONTEND_IMAGE=queuebee/frontend:ci\n' > deploy/compose/image-tags.env
+          docker compose --env-file deploy/config/project.env --env-file deploy/compose/image-tags.env -f deploy/compose/docker-compose.prod.yml config --quiet
+  release:
+    needs: validate
+    if: github.ref == 'refs/heads/production' && vars.PRODUCTION_READY == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      DH_USER: ${{ vars.DOCKER_HUB_USERNAME }}
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_PORT: ${{ vars.VPS_PORT }}
+      VPS_USER: ${{ vars.VPS_USER }}
+      PROJECT_DOMAIN: ${{ vars.PROJECT_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish both images
+        env:
+          DOCKER_HUB_PAT: ${{ secrets.DOCKER_HUB_PAT }}
+        run: |
+          set -euo pipefail
+          [[ "$DH_USER" =~ ^[a-z0-9][a-z0-9_-]*$ && "$PROJECT_DOMAIN" == queuebee.getlogicgate.com ]]
+          echo "$DOCKER_HUB_PAT" | docker login -u "$DH_USER" --password-stdin
+          trap 'docker logout' EXIT
+          for svc in backend frontend; do
+            image="$DH_USER/queuebee-$svc:$GITHUB_SHA"
+            docker build -t "$image" "$svc"
+            docker image inspect --format '{{.Config.User}}' "$image" | grep -vE '^(root|0)?$'
+            docker push "$image"
+          done
+      - name: Transfer and deploy
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$VPS_PORT" =~ ^[0-9]+$ ]]
+          umask 077
+          mkdir -p ~/.ssh
+          [[ -n "$SSH_KEY" && -n "$KNOWN_HOSTS" ]]
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/qb_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/qb_hosts
+          trap 'rm -f ~/.ssh/qb_key ~/.ssh/qb_hosts' EXIT
+          opts=(-i ~/.ssh/qb_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/qb_hosts" -o BatchMode=yes)
+          dest="$VPS_USER@$VPS_HOST"
+          ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "mkdir -p /opt/queuebee/incoming/$GITHUB_SHA"
+          ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "test -r \${HOME}/.docker-queuebee/config.json && mkdir -p /opt/queuebee/incoming/$GITHUB_SHA/compose"
+          scp -O "${opts[@]}" -P "$VPS_PORT" -r deploy/config deploy/scripts "$dest:/opt/queuebee/incoming/$GITHUB_SHA/"
+          scp -O "${opts[@]}" -P "$VPS_PORT" deploy/compose/docker-compose.prod.yml "$dest:/opt/queuebee/incoming/$GITHUB_SHA/compose/"
+          ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "DOCKER_CONFIG=\$HOME/.docker-queuebee bash /opt/queuebee/scripts/deploy.sh $GITHUB_SHA $DH_USER"
