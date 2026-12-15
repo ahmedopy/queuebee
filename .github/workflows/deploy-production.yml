@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
+    name: CI - Validate application
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -31,7 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - working-directory: backend
+      - name: Backend checks and tests
+        working-directory: backend
         env:
           APP_ENV: production
           QUEUEBEE_IDENTITY_KEY: ci-only-identity-key-not-for-production-1234567890
@@ -54,20 +56,23 @@ jobs:
           python manage.py migrate --noinput
           python manage.py seed_plans
           python manage.py test
-      - working-directory: frontend
+      - name: Frontend checks and build
+        working-directory: frontend
         run: |
           npm ci
           if compgen -G 'tests/*.test.mjs' >/dev/null; then npm test; else echo '::warning::Frontend test suite absent'; fi
           npm run build
-      - run: |
+      - name: Validate deployment configuration
+        run: |
           for f in deploy/scripts/*.sh; do bash -n "$f"; done
           cp deploy/env/backend.env.example deploy/env/backend.env
           cp deploy/env/postgres.env.example deploy/env/postgres.env
           printf 'BACKEND_IMAGE=queuebee/backend:ci\nFRONTEND_IMAGE=queuebee/frontend:ci\n' > deploy/compose/image-tags.env
           docker compose --env-file deploy/config/project.env --env-file deploy/compose/image-tags.env -f deploy/compose/docker-compose.prod.yml config --quiet
   ssh_preflight:
+    name: CD - Verify VPS access
     needs: validate
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_READY == 'true')
+    if: github.ref == 'refs/heads/production'
     runs-on: ubuntu-24.04
     environment: production
     env:
@@ -98,8 +103,38 @@ jobs:
           opts=(-i "$tmp/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/hosts" -o HostKeyAlgorithms=ssh-ed25519 -o BatchMode=yes -o ConnectTimeout=15)
           dest="$VPS_USER@$VPS_HOST"
           ssh "${opts[@]}" -p "$VPS_PORT" "$dest" 'test "$(whoami)" = opy && test -w /opt/queuebee/incoming && test -r /opt/queuebee/scripts/deploy.sh && test -r "$HOME/.docker-queuebee/config.json" && docker info >/dev/null && echo "QueueBee SSH preflight passed"'
-  release:
+  build_publish:
+    name: CI - Build and publish Docker images
     needs: [validate, ssh_preflight]
+    if: github.ref == 'refs/heads/production' && vars.PRODUCTION_READY == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      DH_USER: ${{ vars.DOCKER_HUB_USERNAME }}
+      PROJECT_DOMAIN: ${{ vars.PROJECT_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish backend and frontend images
+        env:
+          DOCKER_HUB_PAT: ${{ secrets.DOCKER_HUB_PAT }}
+        run: |
+          set -euo pipefail
+          [[ "$DH_USER" =~ ^[a-z0-9][a-z0-9_-]*$ && "$PROJECT_DOMAIN" == queuebee.getlogicgate.com ]]
+          [[ -n "$DOCKER_HUB_PAT" ]]
+          echo "$DOCKER_HUB_PAT" | docker login -u "$DH_USER" --password-stdin
+          trap 'docker logout' EXIT
+          unset DOCKER_HUB_PAT
+          for svc in backend frontend; do
+            image="$DH_USER/queuebee-$svc:$GITHUB_SHA"
+            docker build -t "$image" "$svc"
+            docker image inspect --format '{{.Config.User}}' "$image" | grep -vE '^(root|0)?$'
+          done
+          for svc in backend frontend; do
+            docker push "$DH_USER/queuebee-$svc:$GITHUB_SHA"
+          done
+  deploy:
+    name: CD - Deploy to QueueBee VPS
+    needs: build_publish
     if: github.ref == 'refs/heads/production' && vars.PRODUCTION_READY == 'true'
     runs-on: ubuntu-24.04
     environment: production
@@ -111,27 +146,14 @@ jobs:
       PROJECT_DOMAIN: ${{ vars.PROJECT_DOMAIN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build and publish both images
-        env:
-          DOCKER_HUB_PAT: ${{ secrets.DOCKER_HUB_PAT }}
-        run: |
-          set -euo pipefail
-          [[ "$DH_USER" =~ ^[a-z0-9][a-z0-9_-]*$ && "$PROJECT_DOMAIN" == queuebee.getlogicgate.com ]]
-          echo "$DOCKER_HUB_PAT" | docker login -u "$DH_USER" --password-stdin
-          trap 'docker logout' EXIT
-          for svc in backend frontend; do
-            image="$DH_USER/queuebee-$svc:$GITHUB_SHA"
-            docker build -t "$image" "$svc"
-            docker image inspect --format '{{.Config.User}}' "$image" | grep -vE '^(root|0)?$'
-            docker push "$image"
-          done
-      - name: Transfer and deploy
+      - name: Transfer configuration and execute VPS deployment
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           SSH_PASSPHRASE: ${{ secrets.VPS_SSH_PASSPHRASE }}
           KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          [[ "$DH_USER" =~ ^[a-z0-9][a-z0-9_-]*$ && "$PROJECT_DOMAIN" == queuebee.getlogicgate.com ]]
           [[ "$VPS_HOST" == 31.97.71.239 && "$VPS_PORT" == 2222 && "$VPS_USER" == opy ]]
           [[ -n "$SSH_KEY" && -n "$SSH_PASSPHRASE" && -n "$KNOWN_HOSTS" ]]
           umask 077
@@ -147,8 +169,14 @@ jobs:
           rm -f "$tmp/askpass"
           opts=(-i "$tmp/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/hosts" -o HostKeyAlgorithms=ssh-ed25519 -o BatchMode=yes -o ConnectTimeout=15)
           dest="$VPS_USER@$VPS_HOST"
-          ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "mkdir -p /opt/queuebee/incoming/$GITHUB_SHA"
           ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "test -r \${HOME}/.docker-queuebee/config.json && mkdir -p /opt/queuebee/incoming/$GITHUB_SHA/compose"
           scp -O "${opts[@]}" -P "$VPS_PORT" -r deploy/config deploy/scripts "$dest:/opt/queuebee/incoming/$GITHUB_SHA/"
           scp -O "${opts[@]}" -P "$VPS_PORT" deploy/compose/docker-compose.prod.yml "$dest:/opt/queuebee/incoming/$GITHUB_SHA/compose/"
           ssh "${opts[@]}" -p "$VPS_PORT" "$dest" "DOCKER_CONFIG=\$HOME/.docker-queuebee bash /opt/queuebee/scripts/deploy.sh $GITHUB_SHA $DH_USER"
+      - name: Verify public HTTPS after deployment
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_DOMAIN" == queuebee.getlogicgate.com ]]
+          curl -fsS --max-time 20 "https://$PROJECT_DOMAIN/health/" | grep -q '"ok"'
+          curl -fsS --max-time 20 "https://$PROJECT_DOMAIN/" >/dev/null
+          echo 'QueueBee public smoke checks passed'
