@@ -39,6 +39,7 @@ from .serializers import (
     CounterServiceSerializer, SaaSPlanSerializer,
 )
 from .services import build_business, active_plan, require_active_subscription, usage as active_usage
+from .commitment_guards import assert_deactivation_allowed
 from django.utils.cache import patch_cache_control
 
 from accounts.permissions import (
@@ -312,8 +313,8 @@ class BranchDetail(BusinessScopeMixin, generics.RetrieveUpdateDestroyAPIView):
             from .models import BranchLifecycle
             if new_active and BranchLifecycle.objects.filter(branch=branch, state="ARCHIVED").exists():
                 raise Conflict("Archived branches cannot be reactivated.")
-            if not new_active and Ticket.objects.filter(branch=branch, status__in=Ticket.ACTIVE_STATUSES).exists():
-                raise Conflict("Finish the active queue before deactivating this branch.")
+            if not new_active and branch.is_active:
+                assert_deactivation_allowed(branch)
             if data.get("slug", branch.slug) != branch.slug and Ticket.objects.filter(branch=branch).exists():
                 raise ValidationError({"slug": "Cannot change a branch URL after issuing tickets."})
             if new_active and not branch.is_active:
@@ -362,9 +363,14 @@ class ServiceDetail(BusinessScopeMixin, generics.RetrieveUpdateDestroyAPIView):
         return self.restrict_catalog(qs, access)
 
     def perform_update(self, serializer):
-        _, member = self.workspace()
+        business, member = self.workspace()
         require_business_wide_scope(member)
-        save_validated(serializer)
+        with transaction.atomic():
+            Business.objects.select_for_update().get(pk=business.pk)
+            serializer.instance = Service.objects.select_for_update().get(pk=serializer.instance.pk, business=business)
+            if serializer.instance.is_active and serializer.validated_data.get("is_active") is False:
+                assert_deactivation_allowed(serializer.instance)
+            save_validated(serializer)
 
     def perform_destroy(self, instance):
         _, member = self.workspace()
@@ -407,9 +413,14 @@ class BranchServiceDetail(BusinessScopeMixin, generics.RetrieveUpdateDestroyAPIV
         return self.restrict_branch(qs, member, "branch_id")
 
     def perform_update(self, serializer):
-        _, member = self.workspace()
+        business, member = self.workspace()
         require_branch(member, serializer.instance.branch_id)
-        save_validated(serializer)
+        with transaction.atomic():
+            Business.objects.select_for_update().get(pk=business.pk)
+            serializer.instance = BranchService.objects.select_for_update().get(pk=serializer.instance.pk, branch__business=business)
+            if serializer.instance.is_active and serializer.validated_data.get("is_active") is False:
+                assert_deactivation_allowed(serializer.instance)
+            save_validated(serializer)
 
     def perform_destroy(self, instance):
         _, member = self.workspace()
@@ -449,6 +460,8 @@ class CounterListCreate(BusinessScopeMixin, generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         business, member = self.workspace()
+        if member.role_code=="STAFF":
+            raise PermissionDenied("Staff may operate counters but cannot create them.")
         branch = serializer.validated_data["branch"]
         require_branch(member, branch.id)
         if branch.business_id != business.id:
@@ -482,6 +495,8 @@ class CounterDetail(ProtectedCounterConfigurationMixin, BusinessScopeMixin, gene
         counter = serializer.instance
         business, member = self.workspace()
         data = serializer.validated_data
+        if member.role_code=="STAFF" and set(data)-{"is_open"}:
+            raise PermissionDenied("Staff may only open or close counters.")
 
         require_branch(member, counter.branch_id)
 
@@ -516,6 +531,9 @@ class CounterDetail(ProtectedCounterConfigurationMixin, BusinessScopeMixin, gene
             is_deactivating = (
                 counter.is_active and not new_active
             )
+
+            if is_deactivating:
+                assert_deactivation_allowed(counter)
 
             # Prevent both closing and deactivating
             # a counter with an occupied ticket.
@@ -553,6 +571,8 @@ class CounterDetail(ProtectedCounterConfigurationMixin, BusinessScopeMixin, gene
 
     def perform_destroy(self, instance):
         _, member = self.workspace()
+        if member.role_code=="STAFF":
+            raise PermissionDenied("Staff cannot delete counters.")
         require_branch(member, instance.branch_id)
         delete_safely(instance)
 

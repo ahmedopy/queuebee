@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Copy, Lock, Mail, Building2 } from 'lucide-react';
 import AuthPage from '@/components/auth-page';
+import {usePlanCatalog} from '@/hooks/use-plan-catalog';
 import PlanChooser from '@/components/plan-chooser';
 import { Button, ErrorNotice, Field } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -21,6 +22,7 @@ export default function Register() {
   const [businessName, setBusinessName] = useState('');
   const [businessSlug, setBusinessSlug] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
+  const {data:plans,error:planError}=usePlanCatalog();
   const [planCode, setPlanCode] = useState('STARTER');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +30,7 @@ export default function Register() {
 
   async function submit(e) {
     e.preventDefault();
+    if(!plans?.some(p=>p.code===planCode)){setError(planError||new Error('Select an available plan.'));return;}
     setError(null);
     if (password !== confirm) {
       setError(new Error('Passwords do not match.'));
@@ -216,6 +219,7 @@ export default function Register() {
         <span className="field-label">Choose your business plan <span className="required">*</span>
         </span>
         <PlanChooser
+          plans={plans}
           value={planCode}
           onChange={setPlanCode}
           compact

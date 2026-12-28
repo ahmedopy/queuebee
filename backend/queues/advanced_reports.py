@@ -104,10 +104,18 @@ class AdvancedReport(PrivateQueueMixin,APIView):
         from businesses.models import Business
         require_feature(Business.objects.get(pk=access.business_id),"advanced_analytics")
         qs,start,end=query(request)
-        return Response(overview(qs,start,end))
+        result=overview(qs,start,end)
+        from .utilization import observed
+        _,branch=get_queue_scope(request,page="reports")
+        result["utilization"],result["utilization_reason"],result["utilization_coverage"]=observed(request,access,branch,qs,start,end)
+        return Response(result)
 
 class ReportRecords(PrivateQueueMixin,APIView):
     def get(self,request):
+        access,_=get_queue_scope(request,page="reports")
+        from businesses.entitlements import require_feature
+        from businesses.models import Business
+        require_feature(Business.objects.get(pk=access.business_id),"advanced_analytics")
         qs,_,_=query(request)
         try: page=int(request.query_params.get("page","1")); assert 1<=page<=10000
         except (AssertionError,ValueError): raise ValidationError("Invalid page.")

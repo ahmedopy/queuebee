@@ -131,3 +131,24 @@ urlpatterns += [
     path("branches/<int:branch_id>/appointments/<int:pk>/propose-change/",AppointmentAdminPropose.as_view()),
     path("public/appointments/<uuid:token>/change-proposals/<int:proposal_id>/",AppointmentProposalDecision.as_view()),
 ]
+
+from .views import TicketHistory
+urlpatterns += [path("tickets/<int:ticket_id>/history/", TicketHistory.as_view())]
+
+from .payment_gateway import Checkout, webhook
+urlpatterns += [
+    path("public/journeys/<uuid:token>/checkout/", Checkout.as_view()),
+    path("payments/provider-webhook/", webhook),
+]
+
+from .remote_views import LocationSession
+from .notification_views import Preference
+urlpatterns += [
+    # Specific journey route must precede the generic branch-slug route.
+    path("public/journeys/<uuid:token>/location-session/",LocationSession.as_view()),
+    path("public/<slug:business_slug>/<slug:branch_slug>/location-session/",LocationSession.as_view()),
+    path("public/journeys/<uuid:token>/notification-preference/",Preference.as_view()),
+    path("public/appointments/<uuid:token>/notification-preference/",Preference.as_view(),{"appointment":True}),
+]
+from .payment_gateway import Refund
+urlpatterns += [path("payments/receipts/<int:pk>/refund/",Refund.as_view())]

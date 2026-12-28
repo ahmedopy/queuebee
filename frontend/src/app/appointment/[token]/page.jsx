@@ -4,6 +4,7 @@ import {useParams,useRouter} from 'next/navigation';
 import {api} from '@/lib/api';
 import {useLive} from '@/hooks/use-live';
 import {useCustomerLanguage} from '@/hooks/use-customer-language';
+import {NotificationPreference} from '@/components/customer-provider-actions';
 import Brand from '@/components/brand';
 import CustomerLanguageSwitch from '@/components/customer-language-switch';
 import {Button,Field,Notice,ErrorNotice,StatusPill,Modal} from '@/components/ui';
@@ -33,6 +34,6 @@ export default function AppointmentTracking(){
  <Button disabled={!enabled||!start} onClick={()=>act('reschedule-quote',request)}>{t('Review appointment')}</Button>
  {quote&&quote.revision===data.revision&&<><p>{quote.price_snapshot.currency} {quote.price_snapshot.total}</p>{quote.stages.map(s=><div key={s.branch_service_id}>{new Date(s.starts_at).toLocaleString()} · {t('Staff')} #{s.staff_id}</div>)}<Button disabled={!enabled} onClick={()=>act('reschedule',{...quote.request,revision:quote.revision,quote_hash:quote.quote_hash})}>{t('Confirm reschedule')}</Button></>}
  <Button variant="danger-outline" disabled={!enabled} onClick={()=>setCancel(true)}>{t('Cancel appointment')}</Button></section>}
- <section className={styles.panel}><h2>{t('Notifications')}</h2>{data.events?.map(e=><p key={e.id}>{t(e.kind)} · {new Date(e.created_at).toLocaleString()}</p>)}</section></>}
+ <section className={styles.panel}><h2>{t('Notifications')}</h2><NotificationPreference base={base} disabled={busy||!!error}/>{data.events?.map(e=><p key={e.id}>{t(e.kind)} · {new Date(e.created_at).toLocaleString()}</p>)}</section></>}
  </div></main><Modal open={cancel} title={t('Cancel appointment')} onClose={()=>!busy&&setCancel(false)}><Notice>{t('This action cannot be undone.')}</Notice><Button variant="danger" disabled={!enabled} loading={busy} onClick={()=>act('cancel',{revision:data.revision})}>{t('Confirm cancellation')}</Button></Modal></div>;
 }

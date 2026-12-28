@@ -618,7 +618,7 @@ function Services({ branchId }) {
                   { label: DEMO_MODE ? 'Activate selected · Preview' : 'Activate selected', onSelect: () => setBulkAction('Activate') },
                   { label: DEMO_MODE ? 'Deactivate selected · Preview' : 'Deactivate selected', onSelect: () => setBulkAction('Deactivate') },
                 ] : []),
-                ...(canDeleteService ? [{ label: 'Delete selected · Preview', onSelect: () => setBulkAction('Delete') }] : []),
+                ...(canDeleteService ? [{ label: DEMO_MODE || role==='STAFF' ? 'Delete selected · Preview' : 'Delete selected', onSelect: () => setBulkAction('Delete') }] : []),
               ]} />}
             </div>
             {loading ? <div className="loading-state">Loading services…</div> : !data && loadError ? null : !filteredServices.length ? (
@@ -675,10 +675,10 @@ function Services({ branchId }) {
         )}
       </Panel>
 
-      {canSelectServices && !!selection.selected.length && !DEMO_MODE && role !== 'STAFF' && ['Activate','Deactivate'].includes(bulkAction) && <LiveActivation
-        key={JSON.stringify([bulkAction,selection.selected])} kind="services" ids={selection.selected} isActive={bulkAction==='Activate'} businessId={businessId}
+      {canSelectServices && !!selection.selected.length && !DEMO_MODE && role !== 'STAFF' && ['Activate','Deactivate','Delete'].includes(bulkAction) && <LiveActivation
+        key={JSON.stringify([bulkAction,selection.selected])} kind="services" ids={selection.selected} deleteServices={bulkAction==='Delete'} isActive={bulkAction==='Activate'} businessId={businessId}
         onClose={()=>setBulkAction('')} onApplied={async()=>{setBulkAction('');selection.clear();await refresh();}}/>}
-      {canSelectServices && !!selection.selected.length && (DEMO_MODE || role === 'STAFF' || !['Activate','Deactivate'].includes(bulkAction)) && <Modal open={!!bulkAction} onClose={() => setBulkAction('')} title={`${bulkAction} selected · Preview`}>
+      {canSelectServices && !!selection.selected.length && (DEMO_MODE || role === 'STAFF' || !['Activate','Deactivate','Delete'].includes(bulkAction)) && <Modal open={!!bulkAction} onClose={() => setBulkAction('')} title={`${bulkAction} selected · Preview`}>
         <div className={styles.bulkPreview}>
           <div><span>Action</span><strong>{bulkAction} services</strong></div>
           <div><span>Scope</span><strong>{branchFilter ? branchById(branchFilter)?.name || 'Selected authorized branch' : 'All authorized branches'} · Current filters</strong></div>

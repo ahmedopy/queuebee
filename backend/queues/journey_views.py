@@ -144,7 +144,7 @@ class JourneyQuote(PublicJourneyBase):
         d=parse(QuoteInput,request)
         from .customer_identity import current_customer
         _,price=build_quote(b,d["selections"],d["package_id"],current_customer(request,b.business_id,browser_id(request)),d["channel"])
-        return Response({"price_snapshot":price,"quote_hash":digest(price),"join_enabled":price["payment_timing"]!="before" or __import__("queues.payments",fromlist=["enabled"]).enabled()})
+        return Response({"price_snapshot":price,"quote_hash":digest(price),"join_enabled":price["payment_timing"]!="before" or __import__("queues.payments",fromlist=["available"]).available()})
 
 class JourneyJoin(PublicJourneyBase):
     def post(self,request,business_slug,branch_slug):

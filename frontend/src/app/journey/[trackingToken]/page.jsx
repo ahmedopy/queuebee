@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useLive } from '@/hooks/use-live';
 import { useCustomerLanguage } from '@/hooks/use-customer-language';
+import {LocationProof,NotificationPreference} from '@/components/customer-provider-actions';
 import Brand from '@/components/brand';
 import CustomerLanguageSwitch from '@/components/customer-language-switch';
 import { Button, ErrorNotice, Notice, Field, StatusPill, Modal } from '@/components/ui';
@@ -16,6 +17,8 @@ export default function JourneyTracking(){
   const {data,loading,error,refresh}=useLive(()=>api(`${path}/`),[trackingToken],8000);
   const {data:notifications}=useLive(()=>api(`${path}/notifications/`),[trackingToken],15000);
   const [busy,setBusy]=useState(false),[actionError,setActionError]=useState(null);
+  const [proof,setProof]=useState('');
+  async function checkout(){setBusy(true);setActionError(null);try{const result=await api(`${path}/checkout/`,{method:'POST',data:{}});window.location.assign(result.url);}catch(e){setActionError(e);}finally{setBusy(false);}}
   const [rating,setRating]=useState({}),[confirm,setConfirm]=useState(false);
   async function act(suffix,body={}){
     setBusy(true);setActionError(null);
@@ -33,8 +36,13 @@ export default function JourneyTracking(){
         <section className={styles.panel}><h1>{t('Your service journey')}</h1><StatusPill status={data.state}>{t(data.state)}</StatusPill>
           <div className={styles.row}><span>{t('Total')}</span><strong>{data.price_snapshot.currency} {data.price_snapshot.total}</strong></div>
           {data.admission_channel==='remote'&&<Notice>{data.arrived_at?t('Arrival verified'):<>{t('Remote arrival deadline')}: {data.arrival_deadline?new Date(data.arrival_deadline).toLocaleString(language==='bn'?'bn-BD':'en-BD'):'—'}. {t('Arrival verification is required before calling.')}</>}</Notice>}
+          {data.admission_channel==='remote'&&!data.arrived_at&&['ACTIVE','BLOCKED'].includes(data.state)&&<><LocationProof base={path} value={proof} onChange={setProof} disabled={!writable}/><Button disabled={!writable||!proof.trim()} onClick={()=>act('arrival',{location_proof:proof.trim()})}>{t('Verify arrival')}</Button></>}
           {data.blocked_reason&&<Notice tone="warning">{t(data.blocked_reason)}</Notice>}
           {data.payment&&<Notice tone={data.payment.state==='DUE'?'warning':'success'}>{t(data.payment.state==='DUE'?'Payment due':'Payment recorded')} · {data.payment.currency} {data.payment.amount} · {t(data.payment.timing==='before'?'Before service':'After service')}</Notice>}
+          {data.payment?.checkout_available&&<Button disabled={!writable} onClick={checkout}>{t('Pay online')}</Button>}
+          {data.payment?.refund_state&&<Notice>{t("Refund")}: {t(data.payment.refund_state)}</Notice>}
+          {data.payment?.reconciliation_required&&<Notice tone='warning'>{t('Payment requires review by the business.')}</Notice>}
+          <NotificationPreference base={path} disabled={!writable}/>
         </section>
         {(data.transfer_proposals||[]).map(p=><section className={styles.panel} key={p.id}>
           <h2>{t('Alternative branch transfer')}</h2><p>{p.destination_name}</p>

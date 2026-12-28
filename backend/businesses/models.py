@@ -119,6 +119,7 @@ class Counter(models.Model):
     label = models.CharField(max_length=80)
     is_active = models.BooleanField(default=True)
     is_open = models.BooleanField(default=False)
+    archived_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -128,6 +129,8 @@ class Counter(models.Model):
         ]
 
     def clean(self):
+        if self.archived_at and (self.is_active or self.is_open):
+            raise ValidationError("Restore archived counter before activation.")
         if self.business_id and self.branch_id:
             if self.branch.business_id != self.business_id:
                 raise ValidationError({"branch": "Counter branch belongs to another business."})

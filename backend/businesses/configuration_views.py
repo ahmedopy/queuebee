@@ -32,11 +32,23 @@ def policy(values):
     return {k: v for k, v in values.items() if k in POLICY_KEYS}
 
 
+def enforcement_capabilities():
+    from django.conf import settings
+    from queues.customer_identity import configured as otp
+    from queues.remote_admission import verifier_configured
+    from queues.payments import available, gateway_enabled, enabled
+    from queues.providers import configured
+    return {"admission_schedule":True,"capacity":True,"call_timeout":True,
+        "closing_review":True,"managed_journeys":settings.QUEUEBEE_ENABLE_MANAGED_JOURNEYS,
+        "phone_verification":otp(),"remote_location":verifier_configured(),
+        "visit_payment":available(),"manual_payment":enabled(),"online_checkout":gateway_enabled(),"external_notifications":configured("notification"),
+        "appointments":settings.QUEUEBEE_ENABLE_MANAGED_JOURNEYS and otp()}
+
 def branch_payload(branch, revision, defaults):
     config = BranchConfiguration.objects.filter(branch=branch).first()
     overrides = config.overrides if config else {}
     return {"branch_id": branch.pk, "revision": revision, "defaults": policy(defaults),
-            "overrides": overrides, "effective": {**policy(defaults), **overrides}, "enforcement_active": False}
+            "overrides": overrides, "effective": {**policy(defaults), **overrides}, "enforcement_active": False, "enforcement_capabilities": enforcement_capabilities()}
 
 
 def changes(before, after, **scope):
@@ -91,7 +103,7 @@ class BusinessConfigurationView(ConfigurationView):
         access = resolve_access(request)
         owner(access)
         revision, values = snapshot(access.business_id)
-        return Response({"revision": revision, "values": values, "enforcement_active": False})
+        return Response({"revision": revision, "values": values, "enforcement_active": False, "enforcement_capabilities": enforcement_capabilities()})
 
     @transaction.atomic
     def patch(self, request):
@@ -111,7 +123,7 @@ class BusinessConfigurationView(ConfigurationView):
                 overrides = overrides_by_branch.get(branch_id, {})
                 delta.extend(changes({**defaults, **overrides}, {**proposed, **overrides}, scope="effective_branch", branch_id=branch_id))
         revision = commit(business, request.user, revision, after, "business_defaults", delta)
-        return Response({"revision": revision, "values": after, "enforcement_active": False})
+        return Response({"revision": revision, "values": after, "enforcement_active": False, "enforcement_capabilities": enforcement_capabilities()})
 
 
 class BranchConfigurationView(ConfigurationView):
@@ -174,7 +186,7 @@ class ConfigurationSyncView(ConfigurationView):
                 delta.extend(changes(before, after, scope="branch_override", branch_id=branch.pk))
         if data['apply']:
             revision = commit(business, request.user, revision, defaults, "selected_branch_sync", delta)
-        return Response({"revision": revision, "applied": data['apply'], "rows": review, "changed_count": len(delta), "enforcement_active": False})
+        return Response({"revision": revision, "applied": data['apply'], "rows": review, "changed_count": len(delta), "enforcement_active": False, "enforcement_capabilities": enforcement_capabilities()})
 
 
 class ConfigurationAuditView(ConfigurationView):

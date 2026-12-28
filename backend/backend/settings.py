@@ -890,3 +890,17 @@ LOGGING = {
         ),
     },
 }
+# Optional integration service; enable each contract explicitly.
+QUEUEBEE_PROVIDER_URL = os.getenv("QUEUEBEE_PROVIDER_URL", "")
+QUEUEBEE_PROVIDER_TOKEN = os.getenv("QUEUEBEE_PROVIDER_TOKEN", "")
+QUEUEBEE_PROVIDER_CAPABILITIES = set(filter(None, (v.strip() for v in os.getenv("QUEUEBEE_PROVIDER_CAPABILITIES", "").split(","))))
+QUEUEBEE_PUBLIC_ORIGIN = os.getenv("QUEUEBEE_PUBLIC_ORIGIN", "")
+QUEUEBEE_PAYMENT_WEBHOOK_SECRET = os.getenv("QUEUEBEE_PAYMENT_WEBHOOK_SECRET", "")
+if QUEUEBEE_PROVIDER_URL and QUEUEBEE_PROVIDER_TOKEN:
+    if "otp" in QUEUEBEE_PROVIDER_CAPABILITIES and not QUEUEBEE_OTP_SENDER:
+        QUEUEBEE_OTP_SENDER = "queues.providers.send_otp"
+    if "location" in QUEUEBEE_PROVIDER_CAPABILITIES and not QUEUEBEE_LOCATION_VERIFIER:
+        QUEUEBEE_LOCATION_VERIFIER = "queues.providers.verify_location"
+    if "travel" in QUEUEBEE_PROVIDER_CAPABILITIES and not QUEUEBEE_TRAVEL_ESTIMATOR:
+        QUEUEBEE_TRAVEL_ESTIMATOR = "queues.providers.travel_estimate"
+CELERY_BEAT_SCHEDULE["queuebee-notification-delivery"] = {"task":"queues.tasks.deliver_notifications","schedule":60}

@@ -36,3 +36,25 @@ class RemoteArrival(PublicJourneyBase):
             j=get_journey(token,request,True)
             confirm_arrival(j,claims)
             return Response(payload(j,browser_id(request)))
+
+class LocationSession(PublicJourneyBase):
+    def post(self,request,business_slug=None,branch_slug=None,token=None):
+        from .providers import location_link
+        from .services import fail
+        if token:
+            j=get_journey(token,request)
+            if j.admission_channel!="remote" or j.arrived_at or j.state not in ("ACTIVE","BLOCKED"):
+                fail("INVALID_TRANSITION","No remote arrival to verify.")
+            branch=j.branch; purpose="arrival"; browser=browser_id(request)
+        else:
+            from django.conf import settings
+            if not settings.QUEUEBEE_ENABLE_MANAGED_JOURNEYS: fail("REMOTE_DISABLED","Managed journeys are disabled.")
+            branch=public_branch(business_slug,branch_slug)
+            remote_policy(branch)
+            purpose="join"; browser=ensure_browser(request)
+        try:
+            url=location_link(branch,browser,purpose)
+        except Exception:
+            fail("LOCATION_UNAVAILABLE","Verification service unavailable.")
+        if not url: fail("LOCATION_UNAVAILABLE","Verification service unavailable.")
+        return Response({"url":url})

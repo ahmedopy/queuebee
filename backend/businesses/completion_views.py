@@ -22,6 +22,7 @@ from .setup_views import parse, lock, audit
 from .bulk_setup import create, unique_slug, result
 from .serializers import BranchSerializer, ServiceSerializer
 from .views import check_quota
+from .commitment_guards import assert_deactivation_allowed
 from .entitlements import require_feature
 from .operational_views import lock as operation_lock, access_branch, version, record, reserved, resource_data
 from .queue_protection import serviceable_waiting_offerings, ensure_waiting_customers_protected
@@ -172,7 +173,7 @@ class ApplyBranchTemplate(ConfigurationView):
 
 
 class ActivationInput(StrictSerializer):
-    kind=serializers.ChoiceField(choices=("services","offerings","counters"))
+    kind=serializers.ChoiceField(choices=("services","offerings","counters","branches"))
     ids=serializers.ListField(child=serializers.IntegerField(min_value=1),allow_empty=False,max_length=100)
     is_active=serializers.BooleanField()
     apply=serializers.BooleanField(default=False)
@@ -188,7 +189,7 @@ class BulkActivation(ConfigurationView):
     @transaction.atomic
     def post(self, request):
         d=parse(ActivationInput,request)
-        page="counters" if d["kind"]=="counters" else "services"
+        page={"counters":"counters","branches":"branches"}.get(d["kind"],"services")
         b,a=lock(request,page)
         if a.role_code=="STAFF":
             raise PermissionDenied("Staff cannot change configuration.")
@@ -198,45 +199,42 @@ class BulkActivation(ConfigurationView):
             qs=Service.objects.filter(business=b)
         elif kind=="offerings":
             qs=BranchService.objects.filter(branch__business=b,service__business=b)
+        elif kind=="branches":
+            qs=Branch.objects.filter(business=b)
         else:
             qs=Counter.objects.filter(business=b,branch__business=b)
         items=list(qs.filter(pk__in=d["ids"]).order_by("pk"))
         if len(items)!=len(d["ids"]):
             raise ValidationError("Selection contains unknown or inaccessible records.")
         if kind!="services":
-            for row in items: require_branch(a,row.branch_id)
+            for row in items: require_branch(a,row.pk if kind=="branches" else row.branch_id)
         expected={str(row.pk):row.is_active for row in items}
         if d["apply"] and d.get("expected")!=expected:
             queue_fail("STALE_BULK_REVIEW","Record activation state changed. Review again.")
         before=serviceable_waiting_offerings(b.pk)
         rows=[]
         # Reject changes that would invalidate current or future commitments.
-        from queues.appointments import reservations
         for row in items:
             if row.is_active==d["is_active"]:
                 rows.append({"id":row.pk,"before":row.is_active,"is_active":row.is_active,"changed":False})
                 continue
             if d["is_active"]:
                 if kind=="counters":
+                    if row.archived_at: queue_fail("COUNTER_ARCHIVED","Restore archived counters before activation.")
                     if not row.branch.is_active: raise ValidationError("Counter branch must be active.")
                     check_quota(b,"counters")
+                elif kind=="branches":
+                    if BranchLifecycle.objects.filter(branch=row,state="ARCHIVED").exists():
+                        queue_fail("BRANCH_ARCHIVED","Archived branches cannot be reactivated.")
+                    check_quota(b,"branches")
                 elif kind=="offerings" and not (row.branch.is_active and row.service.is_active):
                     raise ValidationError("Offering requires active branch and service.")
             else:
+                assert_deactivation_allowed(row)
                 if kind=="counters":
-                    if Ticket.objects.filter(counter=row,status__in=Ticket.COUNTER_OCCUPIED_STATUSES).exists():
-                        queue_fail("COUNTER_BUSY","Occupied counters cannot be deactivated.")
-                    if reserved(StaffShift.objects.filter(counter=row)).exists() or reservations().filter(shift__counter=row).exists():
-                        queue_fail("COUNTER_RESERVED","Resolve active shifts and reservations before deactivation.")
                     row.is_open=False
-                else:
-                    field="offering__service" if kind=="services" else "offering"
-                    if reservations().filter(**{field:row}).exists():
-                        queue_fail("SERVICE_RESERVED","Resolve appointment reservations before deactivation.")
-                    # New admissions stop, but existing legacy and managed tickets remain serviceable.
-                    from queues.models import CustomerJourney, JourneyStage
-                    if JourneyStage.objects.filter(**{field:row},journey__state__in=["ACTIVE","BLOCKED"],ticket__isnull=True,skipped=False).exists():
-                        queue_fail("JOURNEY_STAGE_RESERVED","Resolve future stages of active journeys before deactivation.")
+                elif kind=="branches":
+                    Counter.objects.filter(branch=row,is_open=True).update(is_open=False)
             old=row.is_active
             row.is_active=d["is_active"]
             row.save(update_fields=["is_active","is_open"] if kind=="counters" else ["is_active"])
@@ -293,3 +291,73 @@ class OfferingResources(ConfigurationView):
             OfferingResourceRequirement.objects.create(offering=o,resource_id=rid)
         return record(request,rev,"OFFERING_RESOURCES",{"offering_id":o.pk,"resource_ids":sorted(old)},
             {"offering_id":o.pk,"resource_ids":sorted(ids)})
+
+class BulkDeleteInput(StrictSerializer):
+    ids=serializers.ListField(child=serializers.IntegerField(min_value=1),allow_empty=False,max_length=100)
+    apply=serializers.BooleanField(default=False)
+    expected=serializers.DictField(child=serializers.CharField(max_length=100),required=False)
+    def validate_ids(self, ids):
+        if len(set(ids))!=len(ids):
+            raise ValidationError("Duplicate records.")
+        return ids
+
+
+class BulkServiceDelete(ConfigurationView):
+    """Delete only unused, business-wide master services; rollback full batch on conflict."""
+    @transaction.atomic
+    def post(self,request):
+        d=parse(BulkDeleteInput,request)
+        b,a=lock(request,"services",action="delete")
+        require_business_wide_scope(a)
+        if a.role_code=="STAFF":
+            raise PermissionDenied("Staff cannot delete catalog records.")
+        items=list(Service.objects.filter(business=b,pk__in=d["ids"]).order_by("pk"))
+        if len(items)!=len(d["ids"]):
+            raise ValidationError("Selection contains unknown or inaccessible records.")
+        expected={str(row.pk):row.slug for row in items}
+        if d["apply"] and d.get("expected")!=expected:
+            queue_fail("STALE_BULK_REVIEW","Catalog changed. Review again.")
+        from .views import delete_safely
+        rows=[]
+        for row in items:
+            rows.append({"id":row.pk,"name":row.name,"changed":True})
+            delete_safely(row)
+        response=result(request,b,"bulk_service_delete",d["apply"],rows)
+        response.data["expected"]=expected
+        return response
+
+
+class ArchiveInput(StrictSerializer):
+    ids=serializers.ListField(child=serializers.IntegerField(min_value=1),min_length=1,max_length=100)
+    archived=serializers.BooleanField()
+    apply=serializers.BooleanField(default=False)
+    expected=serializers.DictField(child=serializers.CharField(allow_null=True),required=False)
+
+class CounterArchive(ConfigurationView):
+    @transaction.atomic
+    def post(self,request):
+        d=parse(ArchiveInput,request)
+        b,a=lock(request,"counters",action="delete" if d["archived"] else "edit")
+        if a.role_code=="STAFF": raise PermissionDenied("Staff cannot archive or restore counters.")
+        counters=list(Counter.objects.filter(business=b,branch__business=b,pk__in=d["ids"]).order_by("pk"))
+        if len(counters)!=len(d["ids"]): raise ValidationError("Unknown or duplicate counter selection.")
+        for c in counters: require_branch(a,c.branch_id)
+        expected={str(c.pk):c.archived_at.isoformat() if c.archived_at else None for c in counters}
+        if d["apply"] and d.get("expected")!=expected:
+            queue_fail("STALE_BULK_REVIEW","Archive state changed. Review again.")
+        before=serviceable_waiting_offerings(b.pk)
+        rows=[]
+        for c in counters:
+            old=bool(c.archived_at)
+            if old!=d["archived"]:
+                if d["archived"]:
+                    assert_deactivation_allowed(c)
+                    c.archived_at=timezone.now();c.is_active=False;c.is_open=False
+                else:
+                    c.archived_at=None
+                c.save(update_fields=["archived_at","is_active","is_open"])
+            rows.append({"id":c.pk,"before":old,"archived":bool(c.archived_at),"changed":old!=bool(c.archived_at)})
+        ensure_waiting_customers_protected(b.pk,before)
+        response=result(request,b,"counter_archive",d["apply"],rows)
+        response.data["expected"]=expected
+        return response

@@ -62,6 +62,10 @@ class PublicServices(APIView):
             is_active=True,
         )
 
+        from businesses.services import require_active_subscription
+        require_active_subscription(branch.business)
+        from businesses.configuration_views import snapshot
+        brand = snapshot(branch.business_id)[1]
         eligible_mappings = eligible_counter_mappings(
             branch_id=branch.id,
             business_id=branch.business_id,
@@ -121,6 +125,9 @@ class PublicServices(APIView):
                 "id": branch.business.id,
                 "name": branch.business.name,
                 "slug": branch.business.slug,
+                "display_name": brand.get("brand") or branch.business.name,
+                "description": brand.get("description", ""),
+                "instructions": brand.get("instructions", ""),
             },
             "branch": {
                 "id": branch.id,
@@ -237,28 +244,24 @@ class QueueSummary(PrivateQueueMixin, APIView):
         if branch_id is not None:
             qs = qs.filter(branch_id=branch_id)
 
-        data = {
-            "business_id": int(business_id),
-            "branch_id": branch_id,
-            "queue_date": str(today),
-
-            "waiting": qs.filter(
-                status=Ticket.Status.WAITING
-            ).count(),
-
-            "called": qs.filter(
-                status=Ticket.Status.CALLED
-            ).count(),
-
-            "serving": qs.filter(
-                status=Ticket.Status.SERVING
-            ).count(),
-
-            "completed": qs.filter(
-                status=Ticket.Status.COMPLETED
-            ).count(),
-        }
-
+        # Cache only tenant and authorized branch scoped counts, never permission checks.
+        version_key=f"queuebee:summary:{business_id}:version"
+        version=cache.get(version_key)
+        if version is None:
+            cache.add(version_key,uuid.uuid4().hex,86400)
+            version=cache.get(version_key)
+        scope="all" if access.branch_ids is None else ",".join(map(str,sorted(access.branch_ids)))
+        import hashlib
+        key=f"queuebee:summary:{business_id}:{version}:{today}:"+hashlib.sha256(f"{branch_id}:{scope}".encode()).hexdigest()
+        data=cache.get(key)
+        if data is None:
+            counts=dict(qs.values("status").annotate(n=Count("pk")).values_list("status","n"))
+            data={"business_id":int(business_id),"branch_id":branch_id,"queue_date":str(today),
+                  **{status.lower():counts.get(status,0) for status in ("WAITING","CALLED","SERVING","COMPLETED")}}
+            cache.set(key,data,10)
+        if branch_id is not None:
+            from .closing_review import closing_review
+            data["closing_review"]=closing_review(Branch.objects.get(pk=branch_id,business_id=business_id),qs)
         if getattr(settings,"QUEUEBEE_ENABLE_MANAGED_JOURNEYS",False) and branch_id is not None:
             from .queue_metrics import managed_queue_counts
             data["managed_queue_counts"]=managed_queue_counts(business_id,branch_id)
@@ -343,6 +346,7 @@ class TicketList(PrivateQueueMixin, ListAPIView):
 
 
 class CounterAction(PrivateQueueMixin, APIView):
+    action = None
     permission_classes = [WorkspaceAccess]
 
     def post(self, request, counter_id, action):
@@ -878,3 +882,21 @@ class ReportsOverview(PrivateQueueMixin, GenericAPIView):
             ),
             "service_counts": service_counts,
         })
+
+
+class TicketHistory(PrivateQueueMixin, APIView):
+    """Read-only append-only event history, authorized using the same ticket scope."""
+    def get(self, request, ticket_id):
+        access, branch = get_queue_scope(request)
+        ticket = get_object_or_404(scoped_ticket_queryset(access, branch), pk=ticket_id)
+        events = list(ticket.events.order_by("-created_at", "-pk")[:100])
+        from .journey_domain import position_estimate
+        from businesses.catalog_views import branch_profile_data
+        stage=getattr(ticket,"journey_stage",None)
+        duration=stage.duration_minutes if stage else branch_profile_data(ticket.branch_service)["effective"]["duration_minutes"]
+        elapsed=(ticket.closed_at-ticket.created_at).total_seconds()/60 if ticket.closed_at else None
+        return Response({"ticket_id": ticket.pk, "metrics":{"estimated_wait_minutes":position_estimate(ticket)["estimated_wait_minutes"] if ticket.status=="WAITING" else None,
+            "estimated_service_minutes":duration,"elapsed_minutes":round(elapsed,1) if elapsed is not None else None}, "events": [
+            {"id": e.pk, "from_status": e.from_status, "to_status": e.to_status,
+             "reason": e.reason, "detail": e.detail, "created_at": e.created_at.isoformat()}
+            for e in reversed(events)], "truncated": ticket.events.count() > 100})

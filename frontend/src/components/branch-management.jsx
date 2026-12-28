@@ -37,6 +37,7 @@ import {
 import { api, apiAll, DEMO_MODE } from '@/lib/api';
 import { slugify } from '@/lib/format.mjs';
 import BranchWorkspace from './branch-workspace';
+import LiveActivation from './live-activation';
 import { BulkActions, SelectionCheckbox, useBulkSelection } from './bulk-selection';
 import { assignedToBranch, belongsToBranch, useBranchResources } from './branch-resources';
 import styles from './branch-workspace.module.css';
@@ -289,9 +290,9 @@ function Branches({ branchId, section }) {
                         onChange={(event) => setCreatePreview(event.target.value || null)}
                       >
                         <option value="">More creation options</option>
-                        <option value="template">From template (preview)</option>
-                        <option value="import">Import CSV (preview)</option>
-                        <option value="clone">Clone branch (preview)</option>
+                        <option value="template">From template</option>
+                        <option value="import">Import CSV / Excel</option>
+                        <option value="clone">Clone branch</option>
                       </select>
                     </>
                   )
@@ -376,8 +377,8 @@ function Branches({ branchId, section }) {
                                 <BulkActions
                                   selection={selection}
                                   actions={[
-                                    { label: 'Activate selected · Preview', onSelect: () => setBatchPreview('activate') },
-                                    { label: 'Deactivate selected · Preview', onSelect: () => setBatchPreview('deactivate') },
+                                    { label: DEMO_MODE || role==='STAFF' ? 'Activate selected · Preview' : 'Activate selected', onSelect: () => setBatchPreview('activate') },
+                                    { label: DEMO_MODE || role==='STAFF' ? 'Deactivate selected · Preview' : 'Deactivate selected', onSelect: () => setBatchPreview('deactivate') },
                                   ]}
                                 />
                               ) : 'Manage'}
@@ -496,7 +497,8 @@ function Branches({ branchId, section }) {
             onClose={() => setCreatePreview(null)} />
       )}
 
-      {canEdit && !branchId && (
+      {canEdit && !branchId && batchPreview && selectedRows.length>0 && !DEMO_MODE && role!=='STAFF' && <LiveActivation key={JSON.stringify([batchPreview,selection.selected])} kind="branches" ids={selectedRows.map(row=>row.id)} isActive={batchPreview==='activate'} businessId={id} onClose={()=>setBatchPreview(null)} onApplied={async()=>{setBatchPreview(null);selection.clear();await refresh();}}/>}
+      {canEdit && !branchId && (DEMO_MODE || role==='STAFF') && (
         <Modal
           open={Boolean(batchPreview && selectedRows.length)}
           onClose={() => setBatchPreview(null)}

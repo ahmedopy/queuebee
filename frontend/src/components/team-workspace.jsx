@@ -284,7 +284,7 @@ function Staff({ branchId }) {
               Roles & permissions
             </button>}
             <button type="button" role="tab" aria-selected={tab === 'shifts'} className={tab === 'shifts' ? 'active' : ''}
-              onClick={() => { setTab('shifts'); setDetailId(null); }}>Shifts · Preview</button>
+              onClick={() => { setTab('shifts'); setDetailId(null); }}>{DEMO_MODE ? "Shifts · Preview" : "Shifts"}</button>
           </div>
           {tab === 'members' && detail && (
             <Button size="sm" icon={Plus} onClick={() => open()}>

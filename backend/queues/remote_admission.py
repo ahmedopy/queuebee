@@ -18,7 +18,11 @@ def radius():
         return None
 
 def verifier_configured():
-    return bool(getattr(settings,"QUEUEBEE_LOCATION_VERIFIER","") and radius() is not None)
+    verifier=getattr(settings,"QUEUEBEE_LOCATION_VERIFIER","")
+    if verifier=="queues.providers.verify_location":
+        from .providers import configured
+        if not configured("location"): return False
+    return bool(verifier and radius() is not None)
 
 def coords(lat,lon):
     if isinstance(lat,bool) or isinstance(lon,bool):
@@ -95,7 +99,7 @@ def can_call(stage):
     return stage.journey.admission_channel!="remote" or stage.journey.arrived_at is not None
 
 def confirm_arrival(j,claims):
-    if j.admission_channel!="remote" or j.state!="ACTIVE":
+    if j.admission_channel!="remote" or j.state not in ("ACTIVE","BLOCKED"):
         fail("INVALID_TRANSITION","No active remote arrival to confirm.")
     if j.arrived_at is not None:
         return
@@ -112,17 +116,21 @@ def confirm_arrival(j,claims):
 
 def expire_remote():
     count=0
-    ids=list(CustomerJourney.objects.filter(admission_channel="remote",arrived_at__isnull=True,state="ACTIVE",
+    ids=list(CustomerJourney.objects.filter(admission_channel="remote",arrived_at__isnull=True,state__in=["ACTIVE","BLOCKED"],
         arrival_deadline__lte=timezone.now()).order_by("pk").values_list("pk",flat=True)[:500])
     for pk in ids:
         with transaction.atomic():
             business_id=CustomerJourney.objects.values_list("business_id",flat=True).get(pk=pk)
             lock_queue_configuration(business_id)
             j=CustomerJourney.objects.select_for_update().get(pk=pk)
-            if j.state!="ACTIVE" or j.arrived_at or not j.arrival_deadline or j.arrival_deadline>timezone.now():
+            if j.state not in ("ACTIVE","BLOCKED") or j.arrived_at or not j.arrival_deadline or j.arrival_deadline>timezone.now():
                 continue
             stage=j.stages.filter(ticket__status__in=["WAITING","HOLD"]).select_related("ticket").first()
             if not stage:
+                from .journey_domain import set_state
+                j.stages.filter(ticket__isnull=True).update(skipped=True)
+                set_state(j,"ABANDONED","REMOTE_ARRIVAL_TIMEOUT")
+                count+=1
                 continue
             t=Ticket.objects.select_for_update().get(pk=stage.ticket_id)
             previous=t.status

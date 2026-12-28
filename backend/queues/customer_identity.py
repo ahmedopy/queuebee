@@ -17,7 +17,11 @@ from .models import VerifiedCustomer, PhoneChallenge, CustomerJourney, FirstVisi
 from .services import lock_queue_configuration, fail
 
 def configured():
-    return bool(getattr(settings, "QUEUEBEE_OTP_SENDER", "") and len(getattr(settings, "QUEUEBEE_IDENTITY_KEY", "")) >= 32)
+    sender=getattr(settings,"QUEUEBEE_OTP_SENDER","")
+    if sender=="queues.providers.send_otp":
+        from .providers import configured as provider_configured
+        if not provider_configured("otp"): return False
+    return bool(sender and len(getattr(settings, "QUEUEBEE_IDENTITY_KEY", "")) >= 32)
 
 def keyed(*parts):
     return hmac.new(settings.QUEUEBEE_IDENTITY_KEY.encode(), "|".join(map(str, parts)).encode(), hashlib.sha256).hexdigest()
@@ -39,7 +43,11 @@ def issue_challenge(business, browser, phone):
             phone_digest=phone_hash, code_digest=keyed("otp", token, code), expires_at=now+timedelta(minutes=5))
     # No external network call under the business/database mutation lock.
     try:
-        sent = import_string(settings.QUEUEBEE_OTP_SENDER)(phone=phone, code=code)
+        sender = import_string(settings.QUEUEBEE_OTP_SENDER)
+        kwargs = {"phone": phone, "code": code}
+        if settings.QUEUEBEE_OTP_SENDER == "queues.providers.send_otp":
+            kwargs["identity_ref"] = phone_hash
+        sent = sender(**kwargs)
         if sent is not True:
             raise RuntimeError("Delivery not acknowledged")
     except Exception:

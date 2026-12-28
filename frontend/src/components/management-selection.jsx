@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Modal } from '@/components/ui';
 import LiveActivation from './live-activation';
+import LiveBulkMapping from './live-bulk-mapping';
 import { selectionStatus } from '@/lib/selection.mjs';
 import { BulkActions, SelectionCheckbox, useBulkSelection } from './bulk-selection';
 import styles from './service-workspace.module.css';
@@ -37,12 +38,12 @@ export function useManagementSelection(records, { enabled, eligible = () => true
   };
 }
 
-export function ManagementSelection({ selection, label, actions, scopeLabel, getActionPreview, liveActivation }) {
+export function ManagementSelection({ selection, label, actions, scopeLabel, getActionPreview, liveActivation, liveMapping }) {
   return <SelectionToolbar key={selection.scope} selection={selection} label={label}
-    actions={actions} scopeLabel={scopeLabel} getActionPreview={getActionPreview} liveActivation={liveActivation} />;
+    actions={actions} scopeLabel={scopeLabel} getActionPreview={getActionPreview} liveActivation={liveActivation} liveMapping={liveMapping} />;
 }
 
-function SelectionToolbar({ selection, label, actions, scopeLabel, getActionPreview, liveActivation }) {
+function SelectionToolbar({ selection, label, actions, scopeLabel, getActionPreview, liveActivation, liveMapping }) {
   const [action, setAction] = useState('');
   if (!selection.enabled) return 'Actions';
 
@@ -50,7 +51,9 @@ function SelectionToolbar({ selection, label, actions, scopeLabel, getActionPrev
     ? getActionPreview(action, selection.selected)
     : null;
   const selectedCount = selection.selected.length;
-  const isLive=Boolean(liveActivation && ['Activate selected','Deactivate selected'].includes(action));
+  const liveActions=liveActivation?.kind==='counters'?['Activate selected','Deactivate selected','Open selected','Close selected','Archive selected','Restore selected']:['Activate selected','Deactivate selected'];
+  const isLive=Boolean(liveActivation && liveActions.includes(action));
+  const isMapping=Boolean(liveMapping&&action==="Assign services");
 
   return (
     <>
@@ -59,13 +62,14 @@ function SelectionToolbar({ selection, label, actions, scopeLabel, getActionPrev
           selection={selection}
           allowLoaded
           actions={actions.map((item) => ({
-            label: liveActivation && ['Activate selected','Deactivate selected'].includes(item) ? item : `${item} · Preview`,
+            label: (liveActivation && liveActions.includes(item)) || (liveMapping && item==="Assign services") ? item : `${item} · Preview`,
             onSelect: () => setAction(item),
           }))}
         />
       ) : 'Actions'}
-      {isLive && selectedCount > 0 && <LiveActivation key={JSON.stringify([action,selection.selected])} kind={liveActivation.kind} ids={selection.selected} isActive={action==='Activate selected'} businessId={liveActivation.businessId} onClose={()=>setAction('')} onApplied={async()=>{setAction('');selection.clear();await liveActivation.onApplied();}}/>}
-      {action && !isLive && selectedCount > 0 && typeof document !== 'undefined' && createPortal(
+      {isLive && selectedCount > 0 && <LiveActivation key={JSON.stringify([action,selection.selected])} kind={liveActivation.kind} ids={selection.selected} isActive={action==='Activate selected'} archiveState={action==='Archive selected'?true:action==='Restore selected'?false:undefined} openState={action==='Open selected'?true:action==='Close selected'?false:undefined} businessId={liveActivation.businessId} onClose={()=>setAction('')} onApplied={async()=>{setAction('');selection.clear();await liveActivation.onApplied();}}/>}
+      {isMapping&&selectedCount>0&&<LiveBulkMapping key={JSON.stringify(selection.selected)} ids={selection.selected} {...liveMapping} onClose={()=>setAction("")} onApplied={async()=>{setAction("");selection.clear();await liveMapping.onApplied();}}/>}
+      {action && !isLive && !isMapping && selectedCount > 0 && typeof document !== 'undefined' && createPortal(
         <Modal open onClose={() => setAction('')} title={`${action} · Preview`}>
           <div className={styles.bulkPreview}>
             <div><span>Action</span><strong>{action} {label || 'records'}</strong></div>

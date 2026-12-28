@@ -79,3 +79,8 @@ def expire_appointment_reservations():
 def appointment_reminders():
     from .appointments import reminder_events
     return reminder_events()
+
+@shared_task(name="queues.tasks.deliver_notifications")
+def deliver_notifications():
+    from .notifications import deliver
+    return deliver()

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, KeyRound } from 'lucide-react';
@@ -16,8 +16,11 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   async function submit(e) {
     e.preventDefault();
+    if (!hydrated || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -49,6 +52,7 @@ export default function Login() {
             onChange={e => setBusinessCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
             placeholder="e.g. QB-BRIGHT1"
             autoComplete="off"
+            disabled={!hydrated || busy}
             required
           />
         </div>
@@ -62,6 +66,7 @@ export default function Login() {
             onChange={e => setEmail(e.target.value)}
             placeholder="you@business.com"
             autoComplete="email"
+            disabled={!hydrated || busy}
             required
           />
         </div>
@@ -75,10 +80,12 @@ export default function Login() {
             onChange={e => setPassword(e.target.value)}
             placeholder="Enter your password"
             autoComplete="current-password"
+            disabled={!hydrated || busy}
             required
           />
           <button
             type="button"
+            disabled={!hydrated || busy}
             className="input-end"
             onClick={() => setShow(!show)}
             aria-label={show ? 'Hide password' : 'Show password'}
@@ -87,7 +94,7 @@ export default function Login() {
           </button>
         </div>
       </Field>
-      <Button type="submit" loading={busy} className="full-button">Sign in <ArrowRight size={16} />
+      <Button type="submit" disabled={!hydrated} loading={busy} className="full-button">Sign in <ArrowRight size={16} />
       </Button>
     </form>
     <div className="auth-switch">New business? <Link href="/register">Create an account</Link>

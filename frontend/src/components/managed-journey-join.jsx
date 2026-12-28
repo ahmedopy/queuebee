@@ -6,6 +6,7 @@ import { useLive } from '@/hooks/use-live';
 import { Button, Field, ErrorNotice, Notice } from '@/components/ui';
 import { useCustomerLanguage } from '@/hooks/use-customer-language';
 import styles from './customer-journey.module.css';
+import {LocationProof} from './customer-provider-actions';
 import CustomerIdentityLive from './customer-identity-live';
 import BranchRecommendationsLive from './branch-recommendations-live';
 import CustomerAppointmentLive from './customer-appointment-live';
@@ -13,6 +14,8 @@ import CustomerAppointmentLive from './customer-appointment-live';
 export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId}) {
   const router=useRouter();
   const {t}=useCustomerLanguage();
+  const [channel,setChannel]=useState('walkin'),[proof,setProof]=useState('');
+  const {data:remote}=useLive(()=>api(`${base}/remote-capability/`),[base],15000);
   const [mode,setMode]=useState('automatic');
   const [staff,setStaff]=useState({});
   const [packageId,setPackageId]=useState('');
@@ -25,7 +28,7 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   const packages=(catalog?.packages||[]).filter(p=>p.branch_service_ids.length===ids.length&&p.branch_service_ids.every(id=>ids.includes(id)));
   const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:mode==='preferred'?Number(staff[id]||0):null}));
   const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id)));
-  const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null});
+  const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null,channel});
   const activeQuote=quote?.selectionKey===selectionKey?quote:null;
   async function review(){
     setBusy(true);setError(null);setQuote(null);
@@ -35,13 +38,13 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
     }catch(e){setError(e);}finally{setBusy(false);}
   }
   async function join(){
-    if(!activeQuote||!valid||!activeQuote.join_enabled)return;
+    if(!activeQuote||!valid||!activeQuote.join_enabled||(channel==='remote'&&(!remote?.available||!proof.trim())))return;
     setBusy(true);setError(null);
     const pendingKey=`qb_journey_pending_${base}_${activeQuote.quote_hash}_${selectionKey}`;
     try{
       let id=sessionStorage.getItem(pendingKey);
       if(!id){id=requestId();sessionStorage.setItem(pendingKey,id);}
-      const result=await api(`${base}/journeys/`,{method:'POST',data:{...JSON.parse(selectionKey),quote_hash:activeQuote.quote_hash,request_id:id}});
+      const result=await api(`${base}/journeys/`,{method:'POST',data:{...JSON.parse(selectionKey),quote_hash:activeQuote.quote_hash,request_id:id,...(channel==='remote'?{location_proof:proof.trim()}:{})}});
       if(!result?.tracking_token)throw new Error('Missing journey tracking token.');
       sessionStorage.removeItem(pendingKey);
       router.push(`/journey/${result.tracking_token}`);
@@ -53,6 +56,8 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   if(!ids.length)return null;
   return <div className={styles.stack}>
     <ErrorNotice error={error||optionsError}/>
+    {(remote?.available||channel==='remote')&&<Field label={t('Join method')}><select disabled={busy} value={channel} onChange={e=>{setChannel(e.target.value);setProof('');setQuote(null);}}><option value='walkin'>{t('At the branch')}</option>{remote?.available&&<option value='remote'>{t('Join remotely')}</option>}</select></Field>}
+    {channel==='remote'&&<><Notice>{t('Arrival verification is required before calling.')} {remote?.policy?.arrival_minutes??'—'} {t('min')}</Notice><LocationProof base={base} value={proof} onChange={setProof} disabled={busy}/></>}
     <fieldset className={styles.staffPreference} disabled={busy}>
       <legend>{t('Staff preference')}</legend>
       <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='automatic'} onChange={()=>{setMode('automatic');setQuote(null);}}/>{t('No preference — Best fit')}</label>
@@ -78,6 +83,6 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
       {!activeQuote.join_enabled&&<Notice tone="warning">{t('Before-service payment is not available yet.')}</Notice>}
     </section>}
     <Button onClick={review} loading={busy} disabled={!valid}>{t('Review price and availability')}</Button>
-    {activeQuote&&<Button onClick={join} loading={busy} disabled={!valid||!activeQuote.join_enabled}>{t('Join selected services')}</Button>}
+    {activeQuote&&<Button onClick={join} loading={busy} disabled={!valid||!activeQuote.join_enabled||(channel==='remote'&&(!remote?.available||!proof.trim()))}>{t('Join selected services')}</Button>}
   </div>;
 }

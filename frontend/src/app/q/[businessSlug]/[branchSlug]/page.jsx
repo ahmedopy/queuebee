@@ -147,9 +147,11 @@ export default function PublicJoin() {
           <p>
             <MapPin size={15} aria-hidden="true" />
             {data?.branch?.name || data?.branch || branch.replaceAll('-', ' ')}
-            {data?.business ? ` · ${typeof data.business === 'string' ? data.business : data.business.name || ''}` : ''}
+            {data?.business ? ` · ${typeof data.business === 'string' ? data.business : data.business.display_name || data.business.name || ''}` : ''}
           </p>
         </div>
+        {data?.business?.description && <p className={styles.muted}>{data.business.description}</p>}
+        {data?.business?.instructions && <Notice>{data.business.instructions}</Notice>}
         <ErrorNotice error={error || loadError} onRetry={refresh} />
         {countersClosed && (
           <Notice tone="warning">

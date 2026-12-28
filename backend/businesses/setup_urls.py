@@ -28,3 +28,8 @@ urlpatterns += [
     path("configuration/bulk-activation/", BulkActivation.as_view()),
     path("branches/<int:branch_id>/operations/offerings/<int:pk>/resources/", OfferingResources.as_view()),
 ]
+
+from .completion_views import BulkServiceDelete
+urlpatterns += [path("configuration/bulk-service-delete/", BulkServiceDelete.as_view())]
+from .completion_views import CounterArchive
+urlpatterns += [path("configuration/counter-archive/",CounterArchive.as_view())]

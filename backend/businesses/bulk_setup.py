@@ -19,6 +19,8 @@ from .views import check_quota, Conflict
 from .serializers import BranchSerializer, ServiceSerializer, BranchServiceSerializer, CounterSerializer, CounterServiceSerializer
 from .queue_protection import serviceable_waiting_offerings, ensure_waiting_customers_protected
 from accounts.models import Membership
+from accounts.permissions import require_branch
+from rest_framework.exceptions import PermissionDenied
 from accounts.services import update_team_member
 from queues.models import Ticket
 
@@ -47,6 +49,7 @@ class MappingItem(StrictSerializer):
 class MappingBatch(StrictSerializer):
     changes = MappingItem(many=True,allow_empty=False,max_length=100)
     apply = serializers.BooleanField(default=False)
+    expected = serializers.DictField(child=serializers.BooleanField(allow_null=True),required=False)
 
 class CounterItem(StrictSerializer):
     counter_id = serializers.IntegerField(min_value=1)
@@ -55,6 +58,7 @@ class CounterItem(StrictSerializer):
 class CounterBatch(StrictSerializer):
     changes = CounterItem(many=True,allow_empty=False,max_length=100)
     apply = serializers.BooleanField(default=False)
+    expected = serializers.DictField(child=serializers.BooleanField(),required=False)
 
 def invalid(message):
     raise ValidationError(message)
@@ -216,7 +220,7 @@ class BulkMappingView(ConfigurationView):
     @transaction.atomic
     def post(self,request):
         b,a=lock(request,"services",owner=True)
-        d=parse(MappingBatch,request);rows=[];seen=set()
+        d=parse(MappingBatch,request);rows=[];seen=set();expected={}
         before=serviceable_waiting_offerings(b.pk)
         for item in d["changes"]:
             key=(item["counter_id"],item["offering_id"])
@@ -229,28 +233,47 @@ class BulkMappingView(ConfigurationView):
             if active and not(c.is_active and c.branch.is_active and o.is_active and o.service.is_active):
                 invalid("Only active counter/service relationships can be assigned.")
             mapping=CounterService.objects.filter(counter=c,branch_service=o).first()
+            state=mapping.is_active if mapping else None
+            review_key=f"{c.pk}:{o.pk}"
+            expected[review_key]=state
+            if d["apply"] and d.get("expected") is not None and (review_key not in d["expected"] or d["expected"][review_key]!=state):
+                from queues.services import fail
+                fail("STALE_BULK_REVIEW","Counter mapping changed. Review again.")
             if mapping is None and not active:invalid("Cannot pause a missing mapping.")
             if mapping is None:CounterService.objects.create(counter=c,branch_service=o,is_active=True)
             elif mapping.is_active!=active:
                 mapping.is_active=active;mapping.save(update_fields=["is_active"])
             rows.append({"counter_id":c.pk,"offering_id":o.pk,"is_active":active})
         ensure_waiting_customers_protected(b.pk,before)
-        return result(request,b,"bulk_mapping",d["apply"],rows)
+        response=result(request,b,"bulk_mapping",d["apply"],rows)
+        response.data["expected"]=expected
+        return response
 
 class BulkCounterView(ConfigurationView):
     @transaction.atomic
     def post(self,request):
-        b,a=lock(request,"counters",owner=True)
+        b,a=lock(request,"counters")
+        if a.role_code=="STAFF":
+            raise PermissionDenied("Staff cannot bulk configure counters.")
         d=parse(CounterBatch,request);rows=[];seen=set()
+        expected={}
         for item in d["changes"]:
             pk=item["counter_id"]
             if pk in seen:invalid("Duplicate counter in batch.")
             seen.add(pk)
             c=Counter.objects.filter(pk=pk,business=b).first()
             if not c:invalid("Unknown counter.")
+            require_branch(a,c.branch_id)
+            expected[str(pk)]=c.is_open
+            if d["apply"] and d.get("expected") is not None and d["expected"].get(str(pk))!=c.is_open:
+                from queues.services import fail
+                fail("STALE_BULK_REVIEW","Counter state changed. Review again.")
             if item["is_open"] and not(c.is_active and c.branch.is_active):invalid("Counter and branch must be active.")
             if not item["is_open"] and Ticket.objects.filter(counter=c,status__in=Ticket.COUNTER_OCCUPIED_STATUSES).exists():
                 raise Conflict("Busy counter cannot be closed.")
+            old=c.is_open
             c.is_open=item["is_open"];c.save(update_fields=["is_open"])
-            rows.append({"counter_id":pk,"is_open":c.is_open})
-        return result(request,b,"bulk_counter",d["apply"],rows)
+            rows.append({"id":pk,"counter_id":pk,"before":old,"is_open":c.is_open,"changed":old!=c.is_open})
+        response=result(request,b,"bulk_counter",d["apply"],rows)
+        response.data["expected"]=expected
+        return response

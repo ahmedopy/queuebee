@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Building2, Monitor, Users } from 'lucide-react';
-import { PLANS } from '@/lib/plans.mjs';
+import {usePlanCatalog} from '@/hooks/use-plan-catalog';
 
 /** Controlled, accessible plan picker. Selection is not itself a subscription update. */
 export default function PlanChooser({
@@ -10,14 +10,18 @@ export default function PlanChooser({
   currentCode = '',
   blockers = {},
   compact = false,
-  ultraCompact = false
+  ultraCompact = false,
+  plans: suppliedPlans
 }) {
+  const {data,error,loading}=usePlanCatalog();
+  const plans=suppliedPlans??data??[];
+  if(!plans.length) return <p role="status">{error?"Plan catalog unavailable.":loading?"Loading available plans…":"No active plans available."}</p>;
   return <div
     className={`plan-picker ${ultraCompact ? 'plan-picker-mini ' : ''}${compact ? 'plan-picker-compact' : ''}`}
     role="radiogroup"
     aria-label="Choose subscription plan"
   >
-    {PLANS.map(plan => {
+    {plans.map(plan => {
       const selected = value === plan.code, current = currentCode === plan.code;
       const reasons = blockers[plan.code] || [], disabled = !current && reasons.length > 0;
       if (ultraCompact) return <button

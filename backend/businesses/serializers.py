@@ -100,8 +100,8 @@ class BranchServiceSerializer(serializers.ModelSerializer):
 class CounterSerializer(serializers.ModelSerializer):
     class Meta:
         model = Counter
-        fields = ("id", "business", "branch", "number", "label", "is_active", "is_open")
-        read_only_fields = ("id", "business")
+        fields = ("id", "business", "branch", "number", "label", "is_active", "is_open", "archived_at")
+        read_only_fields = ("id", "business", "archived_at")
         extra_kwargs = {"label": {"required": False, "allow_blank": True}}
 
     def validate(self, attrs):

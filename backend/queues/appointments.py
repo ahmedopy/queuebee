@@ -30,7 +30,9 @@ def policy(branch,existing=False):
     return p
 
 def event(a,kind,actor=None,details=None):
-    AppointmentEvent.objects.create(appointment=a,kind=kind,actor=actor,details=details or {})
+    row=AppointmentEvent.objects.create(appointment=a,kind=kind,actor=actor,details=details or {})
+    from .notifications import appointment_event
+    appointment_event(row)
 
 def schedule_fits(offering,start,end):
     branch=offering.branch
@@ -113,7 +115,7 @@ def planned_slots(branch,selections,start,package_id=None,exclude=None):
             fail("PACKAGE_UNAVAILABLE","Package does not match the selected services and date.")
         discount=pack.discount_value if pack.discount_type=="fixed" else (subtotal*pack.discount_value/100).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
         if discount>subtotal: fail("DISCOUNT_EXCEEDS_TOTAL","Invalid package discount.")
-    from .payments import enabled
+    from .payments import available as enabled
     if vals.get("payment")=="before" and not enabled():
         fail("PAYMENT_NOT_AVAILABLE","Before-service payment is unavailable.")
     price={"currency":"BDT","subtotal":money(subtotal),"discount":money(discount),"bonus":"0.00",

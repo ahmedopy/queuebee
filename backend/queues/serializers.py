@@ -31,6 +31,10 @@ class TicketSerializer(serializers.ModelSerializer):
         if obj.status != Ticket.Status.WAITING:
             return False
 
+        from .models import JourneyPayment
+        if JourneyPayment.objects.filter(journey__stages__ticket=obj,state="RECORDED",amount__gt=0).exists():
+            return False
+
         request = self.context.get("request")
 
         if request is None:

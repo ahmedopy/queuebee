@@ -6,6 +6,8 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useWorkspace } from './auth-context';
+import { api, DEMO_MODE } from '@/lib/api';
+import { useLive } from '@/hooks/use-live';
 import { Activity, ArrowLeft, CheckCheck, Clock3, PhoneCall } from 'lucide-react';
 import { Button, Modal, Panel, Pagination, StatCard, StatusPill, TableWrap } from '@/components/ui';
 import { BulkActions, SelectAll, SelectionCheckbox, useBulkSelection } from '@/components/bulk-selection';
@@ -47,6 +49,8 @@ function TicketDetail({
   onLive,
   manager,
 }) {
+  const {business}=useWorkspace();
+  const {data:history,error:historyError}=useLive(()=>DEMO_MODE?Promise.resolve(null):api(`/tickets/${ticket.id}/history/`,{params:{business:business?.id,branch:branch.id}}),[business?.id,branch.id,ticket.id],5000);
   const counter = counters.find((row) => String(row.id) === String(ticket.counter));
   const times = [
     ['Joined queue', ticket.created_at],
@@ -71,9 +75,9 @@ function TicketDetail({
             ['Counter', counter?.label || (ticket.counter_number ? `Counter ${ticket.counter_number}` : 'Not assigned')],
             ['Assigned operator', ticket.assigned_staff_id ? `Staff ${ticket.assigned_staff_id}` : 'Not assigned / unavailable'],
             ['Queue date', ticket.local_date || '—'],
-            ['Waiting estimate', 'Unknown'],
-            ['Estimated service duration', 'Unknown'],
-            ['Total visit duration', 'Unknown'],
+            ['Waiting estimate', history?.metrics?.estimated_wait_minutes == null ? 'Unknown' : `${history.metrics.estimated_wait_minutes} min`],
+            ['Estimated service duration', history?.metrics?.estimated_service_minutes == null ? 'Unknown' : `${history.metrics.estimated_service_minutes} min`],
+            ['Elapsed ticket duration', history?.metrics?.elapsed_minutes == null ? 'Unknown' : `${history.metrics.elapsed_minutes} min`],
           ].map(([label, value]) => (
             <div className={styles.detailRow} key={label}>
               <span>{label}</span>
@@ -105,9 +109,10 @@ function TicketDetail({
           ))}
           {!times.length && <p className={styles.meta}>No timestamps available.</p>}
           <p className={styles.meta}>
-            Available ticket timestamps only. Full event history, journey stages,
-            consent and payment details require backend integration. Terminal tickets cannot reopen.
+            {DEMO_MODE ? "Preview timestamps." : historyError ? "Event history could not be loaded." : "Server-recorded ticket events are listed below."} Terminal tickets cannot reopen.
           </p>
+          {history?.events?.map(event=><div className={styles.detailRow} key={event.id}><span>{event.reason}{event.detail?` · ${event.detail}`:""}</span><strong>{dateDisplay(event.created_at)} · {timeDisplay(event.created_at)}</strong></div>)}
+          {history?.truncated&&<p className={styles.meta}>Showing the latest 100 events.</p>}
         </Panel>
       </div>
     </>

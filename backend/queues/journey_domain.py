@@ -242,6 +242,8 @@ def set_state(journey,state,reason=""):
 
 def activate(stage):
     j=stage.journey
+    if j.admission_channel=="remote" and not j.arrived_at and j.arrival_deadline and j.arrival_deadline<=timezone.now():
+        fail("ARRIVAL_EXPIRED","Arrival deadline has passed.")
     from .models import JourneyPayment
     if JourneyPayment.objects.filter(journey=j,timing="before",state="DUE").exists():
         fail("PAYMENT_REQUIRED","Confirmed payment must be recorded before service.")
@@ -280,7 +282,7 @@ def create_journey(branch,browser,request_id,selections,package_id,expected_quot
     rows,price=build_quote(branch,selections,package_id,customer,channel)
     if digest(price)!=expected_quote:
         fail("QUOTE_CHANGED","Review the updated quote before joining.")
-    from .payments import enabled, create_payment
+    from .payments import available as enabled, create_payment
     if price["payment_timing"]=="before" and not enabled():
         fail("PAYMENT_NOT_AVAILABLE","Before-service payment integration is not enabled.")
     j=CustomerJourney.objects.create(business=branch.business,branch=branch,browser_session_id=browser,request_id=request_id,

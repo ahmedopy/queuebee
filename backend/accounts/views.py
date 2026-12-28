@@ -1,4 +1,5 @@
 
+from django.db.models import Q
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -50,12 +51,18 @@ class MembershipListCreate(RBACAPIView):
             .order_by("id")
         )
 
-        return Response(
-            MembershipSerializer(
-                members,
-                many=True,
-            ).data
-        )
+        if access.branch_ids is not None:
+            allowed=set(access.branch_ids)
+            members=members.filter(Q(all_branches=True) | Q(allowed_branches__id__in=allowed) | Q(pk=access.membership.pk)).distinct()
+            rows=MembershipSerializer(members,many=True).data
+            for row in rows:
+                if not row["all_branches"]:
+                    row["branch_ids"]=[pk for pk in (row["branch_ids"] or []) if pk in allowed]
+                    row["branches"]=[branch for branch in row["branches"] if branch["id"] in allowed]
+                    if row["branch"] not in allowed:
+                        row["branch"]=None
+            return Response(rows)
+        return Response(MembershipSerializer(members,many=True).data)
 
     def post(self, request):
 

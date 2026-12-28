@@ -29,11 +29,11 @@ def fail(code, detail):
 
 
 def invalidate_queue(business_id):
-    transaction.on_commit(lambda: cache.delete(f"queuebee:summary:{business_id}"))
+    transaction.on_commit(lambda: cache.set(f"queuebee:summary:{business_id}:version", uuid.uuid4().hex, 86400))
 
 
 def add_event(ticket, prev, nxt, *, actor=None, reason="STATUS_CHANGED", detail=""):
-    TicketEvent.objects.create(
+    event = TicketEvent.objects.create(
         ticket=ticket,
         actor=actor,
         from_status=prev,
@@ -41,6 +41,8 @@ def add_event(ticket, prev, nxt, *, actor=None, reason="STATUS_CHANGED", detail=
         reason=reason,
         detail=detail,
     )
+    from .notifications import ticket_event
+    ticket_event(event)
     invalidate_queue(ticket.business_id)
     if nxt in ("COMPLETED", "CANCELLED", "NO_SHOW", "EXPIRED", "TERMINATED"):
         from .journey_domain import on_ticket_terminal
@@ -370,6 +372,10 @@ def transition_ticket(ticket_id, next_status, *, actor=None, browser_id=None):
         fail("INVALID_TRANSITION", f"Cannot change {ticket.status} to {next_status}.")
     if next_status == Ticket.Status.CANCELLED and ticket.browser_session_id != browser_id:
         raise PermissionDenied("Only the original browser can cancel this ticket.")
+    if next_status == Ticket.Status.CANCELLED:
+        from .models import JourneyPayment
+        if JourneyPayment.objects.filter(journey__stages__ticket=ticket, state="RECORDED", amount__gt=0).exists():
+            fail("PAYMENT_REVIEW_REQUIRED", "A recorded payment requires authorized reconciliation before cancellation.")
     if next_status in (Ticket.Status.SERVING, Ticket.Status.COMPLETED, Ticket.Status.NO_SHOW):
         from .journey_domain import assert_stage_operator
         assert_stage_operator(ticket, actor, starting=next_status == Ticket.Status.SERVING)

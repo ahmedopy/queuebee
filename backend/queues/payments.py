@@ -9,11 +9,21 @@ from .services import fail,lock_queue_configuration
 def enabled():
     return getattr(settings,"QUEUEBEE_ENABLE_MANUAL_PAYMENTS",False)
 
+def gateway_enabled():
+    from .providers import configured,https_url
+    return configured("checkout") and https_url(settings.QUEUEBEE_PUBLIC_ORIGIN) and len(settings.QUEUEBEE_PAYMENT_WEBHOOK_SECRET)>=32
+
+def available():
+    return enabled() or gateway_enabled()
+
+def eligible(j,p):
+    return (j.state=="COMPLETED" if p.timing=="after" else j.state=="BLOCKED" and j.blocked_reason=="PAYMENT_REQUIRED") and not (j.admission_channel=="remote" and not j.arrived_at and j.arrival_deadline and j.arrival_deadline<=timezone.now())
+
 def create_payment(j):
     timing=j.price_snapshot.get("payment_timing")
     if timing not in ("before","after"):
         return False
-    if timing=="before" and not enabled():
+    if timing=="before" and not available():
         fail("PAYMENT_NOT_AVAILABLE","Before-service payment integration is not enabled.")
     p,_=JourneyPayment.objects.get_or_create(journey=j,defaults={
         "amount":Decimal(j.price_snapshot["total"]),"currency":j.price_snapshot["currency"],"timing":timing})
@@ -27,7 +37,10 @@ def create_payment(j):
 def data(j):
     p=JourneyPayment.objects.filter(journey=j).first()
     return {"amount":str(p.amount),"currency":p.currency,"timing":p.timing,"state":p.state,
-        "recordable":enabled() and (j.state=="COMPLETED" if p.timing=="after" else j.state=="BLOCKED" and j.blocked_reason=="PAYMENT_REQUIRED")} if p else None
+        "checkout_available":gateway_enabled() and p.state=="DUE" and eligible(j,p),
+        "recordable":enabled() and not p.checkout_started and p.state=="DUE" and eligible(j,p),
+        "reconciliation_required":p.gateway_receipts.filter(outcome="REVIEW_REQUIRED").exclude(refund_state="REFUNDED").exists(),
+        "refund_state":(p.gateway_receipts.filter(outcome="RECORDED").values_list("refund_state",flat=True).first() or "")} if p else None
 
 @transaction.atomic
 def record(j,actor,d):
@@ -40,6 +53,8 @@ def record(j,actor,d):
         if p.request_id==d["request_id"] and p.amount==d["amount"] and p.reference==d["reference"]:
             return p
         fail("PAYMENT_ALREADY_RECORDED","Payment is already recorded.")
+    if p.checkout_started: fail("CHECKOUT_PENDING","Reconcile the online checkout before manual recording.")
+    if not eligible(j,p): fail("PAYMENT_STATE_CONFLICT","Journey is not awaiting payment.")
     if JourneyPayment.objects.filter(request_id=d["request_id"]).exists(): fail("REQUEST_ID_CONFLICT","Payment request identifier already used.")
     if p.amount!=d["amount"]: fail("PAYMENT_AMOUNT_MISMATCH","Amount must match the confirmed total.")
     if p.timing=="before" and not (j.state=="BLOCKED" and j.blocked_reason=="PAYMENT_REQUIRED"):

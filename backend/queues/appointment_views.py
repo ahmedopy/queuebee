@@ -302,8 +302,9 @@ class PaymentList(PrivateQueueMixin,APIView):
         qs=JourneyPayment.objects.filter(journey__business_id=access.business_id,journey__branch__business_id=access.business_id)
         if access.branch_ids is not None: qs=qs.filter(journey__branch_id__in=access.branch_ids)
         if branch is not None: qs=qs.filter(journey__branch_id=branch)
-        qs=qs.filter(state="DUE").select_related("journey").order_by("-pk")
-        return Response({"results":[{"journey_id":p.journey_id,"branch_id":p.journey.branch_id,**payment_data(p.journey)} for p in qs[:100]],"truncated":qs.count()>100})
+        from django.db.models import Q
+        qs=qs.filter(Q(state="DUE")|Q(gateway_receipts__isnull=False)).distinct().select_related("journey").order_by("-pk")
+        return Response({"results":[{"journey_id":p.journey_id,"branch_id":p.journey.branch_id,**payment_data(p.journey),"gateway_receipts":[{"id":r.pk,"transaction_id":r.transaction_id,"amount":str(r.amount),"currency":r.currency,"outcome":r.outcome,"refund_state":r.refund_state,"refund_available":__import__("queues.providers",fromlist=["configured"]).configured("refund") and r.refund_state!="REFUNDED" and (r.outcome=="REVIEW_REQUIRED" or p.journey.state in ("COMPLETED","CANCELLED","ABANDONED"))} for r in p.gateway_receipts.order_by("-pk")[:20]]} for p in qs[:100]],"truncated":qs.count()>100})
 
 class PaymentRecord(PrivateQueueMixin,APIView):
     def post(self,request,pk):
@@ -320,7 +321,8 @@ class JourneyNotifications(PublicJourneyBase):
         j=get_journey(token,request)
         events=TicketEvent.objects.filter(ticket__journey_stage__journey=j).order_by("-pk")[:100]
         return Response({"events":[{"id":f"ticket-{e.pk}","kind":e.reason,"status":e.to_status,"created_at":e.created_at.isoformat()} for e in reversed(list(events))],
-            "external_delivery":False})
+            "external_delivery":__import__("queues.providers",fromlist=["configured"]).configured("notification") and bool(j.customer_id),
+            "notification_opt_in":__import__("queues.notifications",fromlist=["preference"]).preference(j.customer)})
 
 
 class AppointmentCapability(PublicJourneyBase):

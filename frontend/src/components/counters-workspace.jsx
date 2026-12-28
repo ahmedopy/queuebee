@@ -52,7 +52,8 @@ function Counters({ branchId }) {
   const businessId = business?.id;
   const canView = can('counters', 'view') &&
     (!branchId || (can('branches', 'view') && canAccessBranch(branchId)));
-  const canConfigure = can('counters', 'edit');
+  const canOperate = can('counters', 'edit');
+  const canConfigure = role!=='STAFF' && canOperate;
   const canDelete = can('counters', 'delete');
   const canSeeServiceConfig = can('services', 'view');
   const [selectedBranch, setSelectedBranch] = useState(branchId ? String(branchId) : '');
@@ -200,8 +201,8 @@ function Counters({ branchId }) {
     return [...unique.values()];
   };
   const filtered = counters.filter((counter) => {
-    const state = !counter.is_active ? 'inactive' : counter.is_open ? 'open' : 'closed';
-    return (!status || status === state) &&
+    const state = counter.archived_at ? 'archived' : !counter.is_active ? 'inactive' : counter.is_open ? 'open' : 'closed';
+    return (status ? status === state : state !== 'archived') &&
       `${counter.label || ''} ${counter.number} ${branchById(counter.branch)?.name || ''}`
         .toLowerCase().includes(search.trim().toLowerCase());
   });
@@ -389,6 +390,7 @@ function Counters({ branchId }) {
           <option value="open">Open</option>
           <option value="closed">Closed</option>
           <option value="inactive">Inactive</option>
+          <option value="archived">Archived</option>
         </select>
         {
           !branchId && branches.length > 1
@@ -443,12 +445,13 @@ function Counters({ branchId }) {
                     <th>Branch</th>
                     <th>Eligible services</th>
                     <th>State</th>
-                    {canConfigure && <th>Open / close</th>}
+                    {canOperate && <th>Open / close</th>}
                     <th className="bulk-action-cell" data-column-label="Actions">
-                      <ManagementSelection selection={selection} liveActivation={!DEMO_MODE&&role!=='STAFF'&&canConfigure?{kind:'counters',businessId,onApplied:refresh}:null} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
-                ...(canConfigure ? ['Open selected', 'Close selected', 'Activate selected', 'Deactivate selected'] : []),
-                ...(canConfigure && can('services', 'edit') ? ['Assign services'] : []),
-                ...(canDelete ? ['Archive selected'] : []),
+                      <ManagementSelection selection={selection} liveMapping={!DEMO_MODE&&role==="OWNER"&&canConfigure&&can("services","edit")?{counters,offerings,services:data?.services||[],businessId,onApplied:refresh}:null} liveActivation={!DEMO_MODE&&role!=='STAFF'&&canConfigure?{kind:'counters',businessId,onApplied:refresh}:null} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
+                ...(canConfigure && status!=='archived' ? ['Open selected', 'Close selected', 'Activate selected', 'Deactivate selected'] : []),
+                ...(canConfigure && status!=='archived' && can('services', 'edit') ? ['Assign services'] : []),
+                ...(canDelete && canConfigure && status!=='archived' ? ['Archive selected'] : []),
+                ...(canConfigure && status==='archived' ? ['Restore selected'] : []),
               ]} label="counters" getActionPreview={(action, ids) => {
                 const impact = counterBulkImpact(counters, mappings, offerings, data?.services, ids, action);
                 return { knownEligible: 0, blocked: impact.rows.filter(row => row.result.startsWith('Blocked')).length,
@@ -464,7 +467,7 @@ function Counters({ branchId }) {
                     return <tr
                       key={counter.id}
                       className={selection.has(counter.id) ? styles.selectedRow : undefined}
-                      {...rowActivationProps(canConfigure ? () => open(counter) : null, `Edit ${counter.label || `Counter ${counter.number}`}`)}
+                      {...rowActivationProps(canConfigure && !counter.archived_at ? () => open(counter) : null, `Edit ${counter.label || `Counter ${counter.number}`}`)}
                     >
                     {selection.enabled && <td>{selection.checkbox(counter.id, `Select ${counter.label || counter.number}`)}</td>}
                     <td className="cell-main">
@@ -499,9 +502,9 @@ function Counters({ branchId }) {
                       }
                     </td>
                     <td>
-                      <StatusPill status={!counter.is_active ? 'INACTIVE' : counter.is_open ? 'OPEN' : 'CLOSED'} />
+                      <StatusPill status={counter.archived_at ? 'ARCHIVED' : !counter.is_active ? 'INACTIVE' : counter.is_open ? 'OPEN' : 'CLOSED'} />
                     </td>
-                    {canConfigure && <td>
+                    {canOperate && <td>
                       <Toggle
                         checked={counter.is_open}
                         disabled={!counter.is_active}
@@ -514,7 +517,7 @@ function Counters({ branchId }) {
                     <td>
                       <div className="table-actions">
                         {can('queue', 'view') && <Link href={`/app/queue?branch=${counter.branch}`} className="btn btn-outline btn-sm">Live queue</Link>}
-                        {canConfigure && <>
+                        {canConfigure && !counter.archived_at && <>
                           <Button
                             size="sm"
                             variant="outline"
@@ -528,7 +531,7 @@ function Counters({ branchId }) {
                             label={`Activate ${counter.label || `Counter ${counter.number}`}`}
                           />
                         </>}
-                        {canDelete && <Button
+                        {canDelete && !counter.archived_at && <Button
                           size="sm"
                           variant="danger-outline"
                           icon={Trash2}

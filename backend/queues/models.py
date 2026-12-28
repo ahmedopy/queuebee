@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 class Ticket(models.Model):
@@ -380,6 +381,7 @@ class JourneyPayment(models.Model):
     recorded_at = models.DateTimeField(null=True)
     reference = models.CharField(max_length=100, blank=True)
     request_id = models.UUIDField(null=True, unique=True)
+    checkout_started = models.BooleanField(default=False)
 
 
 class AppointmentChangeProposal(models.Model):
@@ -398,3 +400,32 @@ class AppointmentChangeProposal(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["appointment"],condition=Q(state="PENDING"),name="one_pending_appointment_change")]
+
+
+class PaymentGatewayReceipt(models.Model):
+    payment = models.ForeignKey(JourneyPayment, on_delete=models.PROTECT, related_name="gateway_receipts")
+    event_id = models.CharField(max_length=128, unique=True)
+    transaction_id = models.CharField(max_length=128, unique=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    outcome = models.CharField(max_length=24)
+    refund_state = models.CharField(max_length=12, blank=True)
+    refund_event_id = models.CharField(max_length=128, null=True, unique=True)
+    refund_requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NotificationDelivery(models.Model):
+    event_key = models.CharField(max_length=120, unique=True)
+    customer = models.ForeignKey(VerifiedCustomer, on_delete=models.PROTECT)
+    payload = models.JSONField(default=dict)
+    state = models.CharField(max_length=12, default="PENDING")
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt = models.DateTimeField(default=timezone.now)
+    receipt = models.CharField(max_length=128, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NotificationPreference(models.Model):
+    customer = models.OneToOneField(VerifiedCustomer, on_delete=models.CASCADE)
+    enabled = models.BooleanField(default=False)

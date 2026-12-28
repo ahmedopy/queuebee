@@ -116,7 +116,7 @@ export default function Queue({ contextBranchId = null } = {}) {
       days: [],
       selected: null
     };
-    const [counters, todayTickets, servingTickets, days, readiness] = await Promise.all([apiAll('/counters/', {
+    const [counters, todayTickets, servingTickets, days, summary] = await Promise.all([apiAll('/counters/', {
       business: id,
       branch: selected.id
     }), apiAll('/tickets/', {
@@ -138,7 +138,7 @@ export default function Queue({ contextBranchId = null } = {}) {
         counter_readiness: 1
       }
     })
-      .then(result => result?.counter_readiness ?? null)
+      .then(result => result ?? null)
       .catch(() => null)]);
     // Prior-day SERVING tickets stay actionable after midnight; never filter them out.
     const tickets = [...new Map([...todayTickets, ...servingTickets].map(t => [String(t.id), t])).values()];
@@ -148,12 +148,13 @@ export default function Queue({ contextBranchId = null } = {}) {
       tickets,
       days,
       selected,
-      readiness
+      readiness:summary?.counter_readiness??null,
+      closingReview:summary?.closing_review
     };
   }, [id, branchId, contextBranchId, role, branchScope, branchAccessKey, canView, canEdit],5000);
   const branches = data?.branches || [],
     selected = data?.selected,
-    counters = data?.counters || [],
+    counters = (data?.counters || []).filter(c=>!c.archived_at),
     tickets = data?.tickets || [],
     days = data?.days || [];
   const activeByCounter = counterId => tickets.find(t => Number(t.counter) === Number(counterId) && ['CALLED', 'SERVING'].includes(t.status));
@@ -214,6 +215,7 @@ export default function Queue({ contextBranchId = null } = {}) {
   }
   return <>
     {!contextual && <PageHeading title="Live queue dashboard" />}
+    {data?.closingReview?.required&&<div role="status" className="hint">Closing review required: {data.closingReview.tickets} active tickets, {data.closingReview.blocked_journeys} blocked journeys, {data.closingReview.appointments} reservations. Resolve remaining visits using existing queue and appointment actions.</div>}
     <div className="queue-filter-header">
       {!contextual ? <div className="flex-start">
         <strong style={{

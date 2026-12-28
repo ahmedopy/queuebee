@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowRight, CreditCard, ShieldCheck, Info, CheckCircle2 } from 'lucide-react';
 import { useWorkspace } from '@/components/auth-context';
+import {usePlanCatalog} from '@/hooks/use-plan-catalog';
 import PlanChooser from '@/components/plan-chooser';
 import {
   Button,
@@ -17,7 +18,7 @@ import {
 import { api, apiAll } from '@/lib/api';
 import { useLive } from '@/hooks/use-live';
 import { dateDisplay } from '@/lib/format.mjs';
-import { PLANS, planCodeOf, getPlan, downgradeBlockers } from '@/lib/plans.mjs';
+import { planCodeOf } from '@/lib/plans.mjs';
 
 function Usage({
   label,
@@ -78,13 +79,16 @@ export default function Plan() {
       memberships
     };
   }, [id, role, can('plan', 'view')]);
+  const catalog=usePlanCatalog();
+  const plans=catalog.data||[];
+  const findPlan=code=>plans.find(p=>p.code===code);
   if (!can('plan', 'view')) return <>
     <PageHeading title="My plan" />
     <Notice>You do not have permission to view subscription details.</Notice>
   </>;
   const s = data?.subscription,
     code = planCodeOf(s),
-    fallback = getPlan(code) || PLANS[0];
+    fallback = findPlan(code) || {};
   const active = role === 'OWNER' ? {
     branches: (data?.branches || []).filter(x => x.is_active).length,
     counters: (data?.counters || []).filter(x => x.is_active).length,
@@ -94,15 +98,15 @@ export default function Plan() {
     counters: data?.subscription?.usage?.counters ?? 0,
     members: data?.subscription?.usage?.members ?? 0
   };
-  const blockers = Object.fromEntries(PLANS.map(p => [p.code, downgradeBlockers(p.code, active)]));
+  const blockers = Object.fromEntries(plans.map(p=>[p.code,[["Active branches",active.branches,p.max_branches],["Active counters",active.counters,p.max_counters],["Active members",active.members,p.max_staff]].filter(([,used,limit])=>used>limit).map(([label,used,limit])=>`${label}: ${used} in use, ${limit} allowed`)]));
   const selected = chosen || code,
-    changingTo = selected !== code ? getPlan(selected) : null;
+    changingTo = selected !== code ? findPlan(selected) : null;
   const blockReasons = blockers[selected] || [];
   const currentPlan = s?.plan && typeof s.plan === 'object' ? s.plan : {};
   const limits = {
     max_branches: s?.limits?.branches ?? currentPlan.max_branches ?? s?.max_branches ?? fallback.max_branches,
     max_counters: s?.limits?.counters ?? currentPlan.max_counters ?? s?.max_counters ?? fallback.max_counters,
-    max_staff: s?.limits?.members ?? currentPlan.max_staff ?? s?.max_staff ?? fallback.max_staff
+    max_staff: s?.limits?.members ?? currentPlan.max_members ?? currentPlan.max_staff ?? s?.max_staff ?? fallback.max_staff
   };
   async function changePlan() {
     if (!changingTo || blockReasons.length) return;
@@ -244,6 +248,7 @@ export default function Plan() {
               >
 
                 <PlanChooser
+                  plans={plans}
                   value={selected}
                   onChange={v => {
                     setChosen(v);
