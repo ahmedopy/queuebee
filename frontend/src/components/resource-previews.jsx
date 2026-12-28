@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { DEMO_MODE } from '@/lib/api';
+import { api, DEMO_MODE } from '@/lib/api';
+import { useLive } from '@/hooks/use-live';
 import {CounterProfileLive,ResourcesLive,SkillsLive,ShiftsLive} from './operational-live';
 import { usePreviewState } from '@/hooks/use-preview-state';
 import { useWorkspace } from '@/components/auth-context';
@@ -33,11 +34,14 @@ function Row({ label, value }) {
   return <div className={styles.pickerHeader}><span>{label}</span><strong>{value ?? 'Not available'}</strong></div>;
 }
 
-export function CounterDetails({ counter, branchName, services, offerings, assignedMappings = [], canSeeServices, canEdit, canManageEligibility, canQueue, onBack, onEdit, onToggleEligibility }) {
+export function CounterDetails({ counter, branchName, services, offerings, assignedMappings = [], canSeeServices, canEdit, canManageEligibility, canQueue, onBack, onEdit, onToggleEligibility, onRefresh }) {
   const [eligibilityOpen, setEligibilityOpen] = useState(false);
   const [draftIds, setDraftIds] = useState([]);
   const [saving, setSaving] = useState(false);
   const [eligibilityError, setEligibilityError] = useState(null);
+  const [review, setReview] = useState(null);
+  const {business} = useWorkspace();
+  const {data:readiness,error:readinessError,refresh:refreshReadiness} = useLive(()=>api(`/branches/${counter.branch}/operations/counters/${counter.id}/readiness/`,{params:{business:business.id}}),[business.id,counter.branch,counter.id],15000);
 
   const activeAssignedIds = assignedMappings
     .filter((mapping) => mapping.is_active === true)
@@ -74,20 +78,26 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
   function openEligibility() {
     setDraftIds(activeAssignedIds.filter((id) => eligibleOfferings.some((offering) => String(offering.id) === id)));
     setEligibilityError(null);
+    setReview(null);
     setEligibilityOpen(true);
   }
 
-  async function applySingleChange() {
-    if (changes.length !== 1 || !onToggleEligibility) return;
-    const offering = changes[0];
-    const shouldAssign = selectedIds.includes(String(offering.id));
+  async function saveChanges(apply) {
+    if (!changes.length || changes.length > 100 || saving) return;
     setSaving(true);
     setEligibilityError(null);
     try {
-      await onToggleEligibility(offering, shouldAssign);
-      setEligibilityOpen(false);
+      const records=changes.map(offering=>({counter_id:Number(counter.id),offering_id:Number(offering.id),is_active:selectedIds.includes(String(offering.id))}));
+      const response=await api('/configuration/bulk-mappings/',{method:'POST',params:{business:business.id},data:{changes:records,apply,...(apply?{expected:review.expected}:{})}});
+      if (apply) {
+        if (!response.applied) throw new Error('The server did not confirm changes.');
+        setEligibilityOpen(false);
+        await onRefresh?.();
+        await refreshReadiness();
+      } else setReview(response);
     } catch (error) {
       setEligibilityError(error);
+      setReview(null);
     } finally {
       setSaving(false);
     }
@@ -144,20 +154,16 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
                 {unavailableRows()}
               </div>
             )}
-            <Row label="Assigned operator" value="Not available from current API" />
-            <Row label="Staff availability" value="Unknown — membership is not an operator assignment" />
-            <Row label="Required equipment" value="Not available from current API" />
             <div className={styles.picker}>
-              <strong>Operational state</strong>
-              <div className={styles.stack}>
-                <Row label="Verified configuration" value={counter.is_active === true ? 'Active' : counter.is_active === false ? 'Inactive' : 'Unknown'} />
-                <Row label="Verified operating switch" value={counter.is_open === true ? 'Open' : counter.is_open === false ? 'Closed' : 'Unknown'} />
-                <p className={styles.muted}>Open does not mean available. Busy, on break, unassigned and offline cannot be inferred from the current counter response.</p>
-              </div>
-              <PreviewLabel />
-              <div className={styles.badges}>
-                {['AVAILABLE', 'BUSY', 'ON BREAK', 'UNASSIGNED', 'OFFLINE', 'CLOSED', 'INACTIVE', 'ARCHIVED'].map((state) => <span className={styles.badge} key={state}>{state}</span>)}
-              </div>
+              <strong>Operational readiness</strong>
+              <ErrorNotice error={readinessError} onRetry={refreshReadiness}/>
+              {readiness&&<>
+                <Row label="Status" value={readiness.ready?'Ready':'Not ready'}/>
+                <Row label="Assigned operators" value={readiness.operators.length?readiness.operators.map(row=>`${row.display_name || "Staff "+row.membership_id} · ${row.state.replaceAll('_',' ')}`).join(', '):'No checked-in operator'}/>
+                <Row label="Required equipment / rooms" value={readiness.resources.length?readiness.resources.map(row=>`${row.name}${row.is_active?'':' (inactive)'}`).join(', '):'None configured'}/>
+                {readiness.reasons.length>0&&<ul>{readiness.reasons.map(reason=><li key={reason}>{reason.replaceAll('_',' ').toLowerCase()}</li>)}</ul>}
+                {!readiness.routing_enforced&&<p className={styles.muted}>Readiness reflects staff and resource configuration. Queue dispatch follows active counter eligibility.</p>}
+              </>}
             </div>
           </div>
         </Panel>
@@ -166,7 +172,7 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
       {eligibilityOpen && canManageEligibility && <Modal open wide onClose={() => setEligibilityOpen(false)} title="Counter service eligibility"
         description={`${counter.label || `Counter ${counter.number}`} · ${branchName || 'Selected branch'}. Only active offerings can be assigned. Existing unavailable mappings can be removed individually.`}>
         <div className={styles.stack}>
-          <p className={styles.muted} role="status">{changes.length > 1 ? 'PREVIEW ONLY · No production data changed' : changes.length === 1 ? 'Single change · Live update. Save single change calls the existing API.' : 'No changes to save. Remove mapping actions are live updates.'}</p>
+          <p className={styles.muted} role="status">{changes.length ? `${changes.length} changes to review and save together.` : 'No changes to save.'}</p>
           {eligibilityError && <ErrorNotice error={eligibilityError} compact />}
           <div className={styles.pickerHeader}>
             <strong>{draftIds.length} selected</strong>
@@ -175,9 +181,7 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
                 size="sm"
                 variant="outline"
                 disabled={saving || !eligibleOfferings.length}
-                onClick={() => setDraftIds(allDraftSelected
-                  ? []
-                  : eligibleOfferings.map((item) => String(item.id)))}
+                onClick={() => {setReview(null);setDraftIds(allDraftSelected ? [] : eligibleOfferings.map((item) => String(item.id)));}}
               >
                 {allDraftSelected ? 'Deselect all eligible services' : 'Select all eligible services'}
               </Button>
@@ -190,9 +194,7 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
               const mapping = assignedMappings.find((item) => String(item.branch_service) === String(offering.id));
               return <div className={styles.choice} key={offering.id}>
                 <SelectionCheckbox label={offering.name} checked={checked} disabled={saving}
-                  onChange={(value) => setDraftIds((previous) => value
-                    ? [...new Set([...previous, String(offering.id)])]
-                    : previous.filter((id) => id !== String(offering.id)))} />
+                  onChange={(value) => {setReview(null);setDraftIds((previous) => value ? [...new Set([...previous, String(offering.id)])] : previous.filter((id) => id !== String(offering.id)));}} />
                 <span>{offering.name} <small className={styles.muted}>· {offering.token_prefix || 'No prefix'}</small></span>
                 <StatusPill status={mapping?.is_active === true ? 'ACTIVE' : mapping?.is_active === false ? 'INACTIVE' : mapping ? 'UNKNOWN' : 'UNASSIGNED'}>
                   {mappingAvailability(offering, counter, mapping)}
@@ -204,17 +206,15 @@ export function CounterDetails({ counter, branchName, services, offerings, assig
             {!eligibleOfferings.length && <p className={styles.muted}>No active offerings are available in this branch.</p>}
           </fieldset>
           {unavailableRows(true)}
-          {changes.length > 1 ? <div className={styles.summary}>
-            <strong>Batch change · PREVIEW ONLY</strong>
-            <p>{changes.length} mapping changes proposed for {counter.label || `Counter ${counter.number}`}.</p>
-            <ul>{changes.map((offering) => <li key={offering.id}>{selectedIds.includes(String(offering.id)) ? 'Assign' : 'Remove'} {offering.name}</li>)}</ul>
-            <p>No production data changed. A backend atomic bulk endpoint is required to apply these changes together.</p>
-          </div> : changes.length === 1 ? <div className={styles.summary}>
-            One verified single-record operation is available: {selectedIds.includes(String(changes[0].id)) ? 'assign' : 'remove'} {changes[0].name}.
-          </div> : <p className={styles.muted}>No changes to save.</p>}
+          {changes.length > 0 && <div className={styles.summary}>
+            <strong>Mapping changes</strong>
+            <ul>{changes.map(offering=><li key={offering.id}>{selectedIds.includes(String(offering.id))?'Assign':'Pause'} {offering.name}</li>)}</ul>
+            {changes.length>100&&<p>Review at most 100 changes at a time.</p>}
+            {review&&<p role="status">{review.count} changes validated. Confirm to save.</p>}
+          </div>}
           <div className={styles.actions}>
-            {changes.length === 1 && <Button size="sm" loading={saving} onClick={applySingleChange}>Save single change</Button>}
-            {changes.length > 1 && <Button size="sm" variant="outline" disabled>Batch save unavailable · Preview only</Button>}
+            {changes.length>0&&<Button size="sm" disabled={saving||changes.length>100} onClick={()=>saveChanges(false)}>Review changes</Button>}
+            {review&&<Button size="sm" loading={saving} onClick={()=>saveChanges(true)}>Save changes</Button>}
             <Button size="sm" variant="outline" onClick={() => setEligibilityOpen(false)}>Close</Button>
           </div>
         </div>
@@ -334,6 +334,8 @@ export function ResourcesPreview({ branches }) {
 
 export function StaffDetails({ member, email, roleName, branchesLabel, branches = [], canEdit, onBack, onEdit }) {
   const [tab, setTab] = useState('Profile & access');
+  const {business} = useWorkspace();
+  const {data:performance,error:performanceError,refresh:refreshPerformance}=useLive(()=>api(`/memberships/${member.id}/performance/`,{params:{business:business.id}}),[business.id,member.id],15000);
   const [sampleBranch, setSampleBranch] = useState(String(branches[0]?.id || ''));
   const sampleBranchAllowed = branches.some(branch => String(branch.id) === sampleBranch);
   const tabs = ['Profile & access', 'Skills & services', 'Shifts', 'Reviews & performance'];
@@ -361,11 +363,13 @@ export function StaffDetails({ member, email, roleName, branchesLabel, branches 
           </Panel>
           <Panel title="Work context">
             <div className={styles.stack}>
-              <Row label="Eligible services" value="Not integrated" />
-              <Row label="Counter assignment" value="Not integrated" />
-              <Row label="Shift / availability" value="Unknown" />
-              <Row label="Workload & reviews" value="Not integrated" />
-              <p className={styles.muted}>Membership activation is not staff availability.</p>
+              <ErrorNotice error={performanceError} onRetry={refreshPerformance}/>
+              {performance&&<>
+                <Row label="Active service qualifications" value={performance.qualified_offerings}/>
+                <Row label="Checked-in counter assignments" value={performance.current_shifts.length?performance.current_shifts.map(row=>`${row.counter__label||'Counter '+row.counter_id} · ${row.state}`).join(', '):'No checked-in shifts'}/>
+                <Row label="Completed tickets (30 days)" value={performance.completed_tickets}/>
+                <Row label="Customer reviews (30 days)" value={performance.review_count}/>
+              </>}
             </div>
           </Panel>
         </div>
@@ -384,9 +388,14 @@ export function StaffDetails({ member, email, roleName, branchesLabel, branches 
         {canEdit && sampleBranchAllowed && <OperatorShiftPreview key={sampleBranch} branch={sampleBranch} />}
       </Panel>}
       {tab === 'Reviews & performance' && <Panel title="Verified feedback & performance">
-        <PreviewLabel />
-        <Row label="Verified rating" value="Not integrated" />
-        <Row label="Completed visits" value="Not integrated" />
+        <ErrorNotice error={performanceError} onRetry={refreshPerformance}/>
+        {performance&&<>
+          <p className={styles.muted}>Recorded activity and customer feedback over the past {performance.period_days} days, within your authorized branches.</p>
+          <Row label="Average customer rating" value={performance.average_rating==null?'No reviews yet':`${Number(performance.average_rating).toFixed(1)} / 5`}/>
+          <Row label="Customer reviews" value={performance.review_count}/>
+          <Row label="Tickets completed by this staff member" value={performance.completed_tickets}/>
+          <Row label="Completed assigned service stages" value={performance.completed_assigned_stages}/>
+        </>}
       </Panel>}
     </>
   );

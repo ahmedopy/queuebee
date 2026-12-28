@@ -12,7 +12,7 @@ import { getAuthorizedBranches } from '@/lib/branch-access';
 import { assignedToBranch } from './branch-resources';
 import { granularConfigurationChecks } from '@/lib/branch-policy.mjs';
 import styles from './branch-policy.module.css';
-import { emptyTestQueue, testQueueAction, testQueueReview } from '@/lib/test-queue-preview.mjs';
+
 export default function BranchReadiness() {
   const {
     business,
@@ -135,44 +135,39 @@ function Checklist({
       </div>
     </Panel>
     <Panel title={next?.label || 'Review configuration'}>
-      <p className={styles.note}>Resume using records already saved by the backend. No new record, draft or queue is created here. A completed configuration check is not a launch authorization.</p>
+      <p className={styles.note}>Continue configuring the branch using saved records, then review the server readiness checks before launch.</p>
       <p>
         {next?.detail}
       </p>
       {next?.section && permitted(next.section) && <Link className="btn btn-primary btn-sm" href={href(next.section)}>Continue in branch workspace</Link>}
-      <p className={styles.note}>QR validity, plan limits, admission rules, test queue separation and final launch readiness require authoritative backend validation.</p>
-      <IsolatedQueueTest checks={checks} />
+      <LiveLaunch branch={branch} onApplied={refresh} />
     </Panel>
   </div>;
 }
 
-function IsolatedQueueTest({ checks }) {
-  const [sample, setSample] = useState(emptyTestQueue);
-  const [message, setMessage] = useState('');
-  const review = testQueueReview(sample, checks);
-  const occupied = sample.tickets.some(ticket => ['CALLED', 'SERVING'].includes(ticket.status));
-  function run(action, id) {
-    const next = testQueueAction(sample, action, id);
-    setMessage(next === sample ? 'Action blocked in isolated test.' : next.events.at(-1));
-    setSample(next);
+function LiveLaunch({branch,onApplied}) {
+  const {business,role}=useWorkspace();
+  const [busy,setBusy]=useState(false),[problem,setProblem]=useState(null);
+  const url=`/branches/${branch.id}/lifecycle/`;
+  const {data,error,refresh}=useLive(()=>api(url,{params:{business:business.id}}),[business.id,branch.id]);
+  async function launch(){
+    if(!data?.readiness?.ready||busy)return;
+    if(!window.confirm(`Open ${branch.name} for customer admissions?`))return;
+    setBusy(true);setProblem(null);
+    try{
+      await api(url,{method:'PATCH',params:{business:business.id},data:{revision:data.revision,state:'OPEN'}});
+      await refresh();await onApplied?.();
+    }catch(e){setProblem(e);}finally{setBusy(false);}
   }
-  return <details>
-    <summary>Isolated test queue & launch review · Preview only</summary>
-    <p className={styles.note}>Synthetic TEST tokens only. This does not verify real queue operations or authorize launch.</p>
-    <div className="button-row">
-      <Button size="sm" disabled={sample.tickets.length >= 20} onClick={() => run('join')}>Join sample queue</Button>
-      <Button size="sm" variant="outline" disabled={occupied || !sample.tickets.some(ticket => ticket.status === 'WAITING')} onClick={() => run('call')}>Call next sample</Button>
-      <Button size="sm" variant="outline" onClick={() => { setSample(emptyTestQueue()); setMessage('Test reset.'); }}>Reset test</Button>
-    </div>
-    {sample.tickets.map(ticket => <div className={styles.row} key={ticket.id}>
-      <span>{ticket.id} · {ticket.status}</span>
-      <div className="button-row">
-        {(ticket.status === 'WAITING' ? ['cancel'] : ticket.status === 'CALLED' ? ['start', 'no-show'] : ticket.status === 'SERVING' ? ['complete'] : []).map(action => <Button size="sm" variant="outline" key={action} onClick={() => run(action, ticket.id)}>{action}</Button>)}
-      </div>
-    </div>)}
-    {message && <p role="status">{message}</p>}
-    <p className={styles.note}>Sample scenarios: {review.passed ? 'All exercised' : 'Incomplete'} ({sample.exercised.length}/6). Saved-record gates still not verified or incomplete: {review.missing.join(', ') || 'None reported'}.</p>
-    <p className={styles.note}>Actual launch unavailable. Backend approval required.</p>
-    <Button size="sm" disabled>Launch unavailable</Button>
-  </details>;
+  const names={active_branch:'Branch is active',active_offerings:'Active service offerings',active_counters:'Active counters',all_offerings_mapped:'All offerings assigned to counters'};
+  return <div>
+    <h3>Launch readiness</h3>
+    <ErrorNotice error={error||problem} onRetry={refresh}/>
+    {data&&<>
+      <p>Branch status: {data.state}</p>
+      {Object.entries(data.readiness.checks).map(([key,ok])=><p key={key}>{ok?'✓':'•'} {names[key]||key}: {ok?'Ready':'Needs attention'}</p>)}
+      {data.state==='OPEN'?<Link className="btn btn-outline btn-sm" href={`/app/queue?branch=${branch.id}`}>Open live queue</Link>:data.state!=='ARCHIVED'&&role==='OWNER'&&<Button size="sm" loading={busy} disabled={!data.readiness.ready||busy} onClick={launch}>Launch branch</Button>}
+      <Button size="sm" variant="outline" disabled={busy} onClick={refresh}>Recheck readiness</Button>
+    </>}
+  </div>;
 }

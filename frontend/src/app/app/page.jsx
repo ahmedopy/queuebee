@@ -312,7 +312,7 @@ export default function Overview() {
             subtitle="Everything your team needs, within reach"
             action={canOpenSettings && (
               <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
-                {DEMO_MODE ? "Business settings · Preview" : "Business settings"}
+                Business settings
               </Button>
             )}
           >

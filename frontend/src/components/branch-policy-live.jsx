@@ -54,7 +54,7 @@ export default function BranchPolicyLive({branch,onEdit}){
    </Panel>
    <Panel title="Lifecycle and readiness" subtitle={`Manual state: ${life.state} · ${life.admission?.accepting?'Accepting admissions':life.admission?.reason?.replaceAll('_',' ')||'Not accepting'}`}>
     {Object.entries(life.readiness.checks).map(([key,ok])=><p key={key}>{ok?'Ready':'Required'} · {key.replaceAll('_',' ')}</p>)}
-    <Notice>Pausing or emergency closure stops new tickets. Existing tickets remain intact. Compatible managed journeys may transfer only after customer consent. External notification delivery is not configured here.</Notice>
+    <Notice>Pausing or emergency closure stops new tickets. Existing tickets remain intact. Compatible managed journeys may transfer only after customer consent. External notification delivery: {data.enforcement_capabilities?.external_notifications?"provider configured":"provider not configured"}.</Notice>
     {emergencyManager&&<BranchEmergencyLive branch={branch} businessId={business.id}/>}
     {emergencyManager&&canEdit&&!owner&&life.state!=='EMERGENCY'&&life.state!=='ARCHIVED'&&<Button size="sm" variant="danger-outline" disabled={busy} onClick={()=>{if(window.confirm(`Stop new admissions at ${branch.name}?`))mutate('lifecycle/',{revision:life.revision,state:'EMERGENCY'});}}>Emergency closure</Button>}
     {owner&&<div className={styles.actions}>{STATES.filter(x=>x!==life.state&&life.state!=='ARCHIVED').map(state=><Button size="sm" variant="outline" key={state} disabled={busy} onClick={()=>{if(window.confirm(`Change ${branch.name} to ${state}?`))mutate('lifecycle/',{revision:life.revision,state});}}>{state}</Button>)}</div>}

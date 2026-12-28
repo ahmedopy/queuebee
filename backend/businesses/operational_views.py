@@ -428,8 +428,14 @@ class Readiness(ConfigurationView):
                 reasons.append("OPERATOR_OR_RESOURCE_UNAVAILABLE")
         if not active_offerings(counter):
             reasons.append("NO_ELIGIBLE_SERVICE")
+        operators = list(current.select_related("membership__user").order_by("pk"))
         return Response({"counter_id": pk, "revision": version(branch), "ready": not reasons,
-                         "reasons": reasons, "routing_enforced": False})
+                         "reasons": reasons, "routing_enforced": False,
+                         "operators": [{"membership_id": row.membership_id, "state": row.state,
+                                        "display_name": row.membership.user.first_name.strip() or f"Staff {row.membership_id}",
+                                        "starts_at": row.starts_at, "ends_at": row.ends_at}
+                                       for row in operators],
+                         "resources": [resource_data(row) for row in resources_for(counter)]})
 
 class Audit(ConfigurationView):
     def get(self, request, branch_id):

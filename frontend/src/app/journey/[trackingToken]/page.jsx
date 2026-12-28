@@ -61,7 +61,7 @@ export default function JourneyTracking(){
             <Button disabled={!writable} onClick={()=>act(`staff-decisions/${p.id}`,{accept:true})}>{t('Accept')}</Button>
             <Button variant="outline" disabled={!writable} onClick={()=>act(`staff-decisions/${p.id}`,{accept:false})}>{t('Decline')}</Button>
           </div></div>)}
-          {stage.status==='COMPLETED'&&!stage.reviewed&&<><Field label={t('Rating')}><select disabled={!writable} value={rating[stage.position]||''} onChange={e=>setRating(prev=>({...prev,[stage.position]:e.target.value}))}><option value="">—</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}/5</option>)}</select></Field>
+          {stage.review_available&&!stage.reviewed&&<><Field label={t('Rating')}><select disabled={!writable} value={rating[stage.position]||''} onChange={e=>setRating(prev=>({...prev,[stage.position]:e.target.value}))}><option value="">—</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}/5</option>)}</select></Field>
             <Button disabled={!writable||!rating[stage.position]} onClick={()=>act('reviews',{position:stage.position,rating:Number(rating[stage.position])})}>{t('Submit review')}</Button></>}
         </section>)}
         {data.state==='BLOCKED'&&data.blocked_reason!=='PAYMENT_REQUIRED'&&<Button disabled={!writable} onClick={()=>act('retry')}>{t('Retry next service')}</Button>}

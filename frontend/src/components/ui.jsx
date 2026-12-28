@@ -347,10 +347,7 @@ export function CopyButton({ value, label = 'Copy link', variant = 'outline' }) 
 }
 
 export function DemoNotice() {
-  if (process.env.NEXT_PUBLIC_DEMO_MODE !== 'true') return null;
-  return <div className="demo-notice">
-    <span className="demo-dot" /> Preview mode — sample local data, not connected to Django. <strong>Set NEXT_PUBLIC_DEMO_MODE=false to connect real APIs.</strong>
-  </div>;
+  return null;
 }
 
 export function IconInfo({ children }) {

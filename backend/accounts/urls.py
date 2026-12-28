@@ -12,7 +12,12 @@ from .rbac_views import (
 )
 
 
+from .live_views import TeamBulk, RoleBulkDelete, StaffPerformance
+
 urlpatterns = [
+    path("memberships/bulk/", TeamBulk.as_view()),
+    path("memberships/<int:member_id>/performance/", StaffPerformance.as_view()),
+    path("roles/bulk-delete/", RoleBulkDelete.as_view()),
 
     # Existing membership endpoints.
     path(

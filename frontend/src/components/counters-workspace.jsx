@@ -207,7 +207,7 @@ function Counters({ branchId }) {
         .toLowerCase().includes(search.trim().toLowerCase());
   });
   const selection = useManagementSelection(filtered, {
-    enabled: canView && (canConfigure || canDelete) && !loading && !loadError,
+    enabled: canView && role!=='STAFF' && (canConfigure || canDelete) && !loading && !loadError,
     scope: JSON.stringify([businessId, branchAccessKey, selectedBranch, search, status, detailId, resourcesPreview]),
   });
   const detail = counters.find((counter) => String(counter.id) === detailId);
@@ -353,7 +353,7 @@ function Counters({ branchId }) {
         <button type="button" className={!resourcesPreview ? 'active' : ''} aria-pressed={!resourcesPreview}
           onClick={() => { setResourcesPreview(false); setDetailId(null); }}>Counters</button>
         {canConfigure && <button type="button" className={resourcesPreview ? 'active' : ''} aria-pressed={resourcesPreview}
-          onClick={() => { setResourcesPreview(true); setDetailId(null); }}>{DEMO_MODE ? "Rooms & equipment · Preview" : "Rooms & equipment"}</button>}
+          onClick={() => { setResourcesPreview(true); setDetailId(null); }}>Rooms & equipment</button>}
       </div>
     </div>
     <ErrorNotice error={error || loadError} onRetry={refresh} />
@@ -380,6 +380,7 @@ function Counters({ branchId }) {
         onBack={() => setDetailId(null)}
         onEdit={() => open(detail)}
         onToggleEligibility={(offering, shouldAssign) => changeEligibility(detail, offering, shouldAssign)}
+        onRefresh={refresh}
       />
     ) : <Panel
       title="Service counters"
@@ -447,7 +448,7 @@ function Counters({ branchId }) {
                     <th>State</th>
                     {canOperate && <th>Open / close</th>}
                     <th className="bulk-action-cell" data-column-label="Actions">
-                      <ManagementSelection selection={selection} liveMapping={!DEMO_MODE&&role==="OWNER"&&canConfigure&&can("services","edit")?{counters,offerings,services:data?.services||[],businessId,onApplied:refresh}:null} liveActivation={!DEMO_MODE&&role!=='STAFF'&&canConfigure?{kind:'counters',businessId,onApplied:refresh}:null} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
+                      <ManagementSelection selection={selection} liveMapping={!DEMO_MODE&&role!=="STAFF"&&canConfigure&&can("services","edit")?{counters,offerings,services:data?.services||[],businessId,onApplied:refresh}:null} liveActivation={!DEMO_MODE&&role!=='STAFF'&&canConfigure?{kind:'counters',businessId,onApplied:refresh}:null} scopeLabel={`${selectedBranch ? branchById(selectedBranch)?.name || 'Selected branch' : 'All authorized branches'} · ${search ? `Search: ${search}` : 'All counters'}${status ? ` · ${status}` : ''}`} actions={[
                 ...(canConfigure && status!=='archived' ? ['Open selected', 'Close selected', 'Activate selected', 'Deactivate selected'] : []),
                 ...(canConfigure && status!=='archived' && can('services', 'edit') ? ['Assign services'] : []),
                 ...(canDelete && canConfigure && status!=='archived' ? ['Archive selected'] : []),

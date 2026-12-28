@@ -327,6 +327,8 @@ def on_ticket_terminal(ticket):
         set_state(j,"CANCELLED" if ticket.status=="CANCELLED" else "ABANDONED")
 
 def payload(journey, browser=None):
+    values,_=policy_for(journey.branch)
+    feedback_enabled="features" not in values or "Customer feedback" in values["features"]
     rows=[]
     for stage in journey.stages.select_related("offering__service","ticket","ticket__counter").all():
         t=stage.ticket
@@ -337,6 +339,7 @@ def payload(journey, browser=None):
             "preferred_staff_id":stage.preferred_staff_id,"assigned_staff_id":stage.assigned_staff_id,"routing_mode":stage.routing_mode,
             "price":money(stage.price),"duration_minutes":stage.duration_minutes,
             "reviewed":JourneyReview.objects.filter(stage=stage).exists(),
+            "review_available":feedback_enabled and browser==journey.browser_session_id and bool(t and t.status=="COMPLETED"),
             "estimate":position_estimate(t) if t and t.status=="WAITING" else None,
             "staff_change":[{"id":p.pk,"from_staff_id":p.from_staff_id,"to_staff_id":p.to_staff_id,"replacement_name":p.to_staff.user.first_name.strip() or f"Staff {p.to_staff_id}"}
                 for p in stage.staff_proposals.filter(state="PENDING")] if browser==journey.browser_session_id else []})

@@ -104,7 +104,7 @@ export default function Reports() {
   if (preview) {
     return (
       <>
-        <PageHeading title={DEMO_MODE ? "Queue reports — preview" : "Advanced analytics"} />
+        <PageHeading title="Advanced analytics" />
         {DEMO_MODE ? <AnalyticsPreview key={`${id}:${branchAccessKey}`} onBack={() => setPreview(false)} /> :
         <AnalyticsLive key={`${id}:${branchAccessKey}`} onBack={() => setPreview(false)} />}
       </>
@@ -229,7 +229,7 @@ export default function Reports() {
             variant="outline"
             onClick={() => setPreview(true)}
           >
-            {DEMO_MODE ? "Advanced analytics · Preview" : "Advanced analytics"}
+            Advanced analytics
           </Button>
         </div>
       </Panel>

@@ -1,5 +1,5 @@
-import CustomerPreview from '@/components/customer-preview';
+import { redirect } from 'next/navigation';
 
-export default function Page() {
-  return <CustomerPreview />;
+export default function LegacyPreviewRoute() {
+  redirect('/app/branches');
 }

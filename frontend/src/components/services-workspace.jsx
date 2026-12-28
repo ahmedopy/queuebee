@@ -149,7 +149,7 @@ function Services({ branchId }) {
     return name.includes(search.trim().toLowerCase()) && matchesBranch && matchesStatus;
   });
 
-  const canSelectServices = !branchId && globalAccess && (canEditService || canDeleteService);
+  const canSelectServices = role!=='STAFF' && !branchId && globalAccess && (canEditService || canDeleteService);
   const selection = useBulkSelection(
     canView && !loading && !loadError && canSelectServices
       ? filteredServices.map((item) => item.id)
@@ -460,7 +460,7 @@ function Services({ branchId }) {
             <button type="button" className={!packagesOpen ? 'active' : ''} aria-pressed={!packagesOpen}
               onClick={() => setPackagesOpen(false)}>Services</button>
             <button type="button" className={packagesOpen ? 'active' : ''} aria-pressed={packagesOpen}
-              onClick={() => { setPackagesOpen(true); setSelectedService(null); }}>{DEMO_MODE ? "Packages & offers · Preview" : "Packages & offers"}</button>
+              onClick={() => { setPackagesOpen(true); setSelectedService(null); }}>Packages & offers</button>
           </div>
           {!packagesOpen && !selectedService && (
             <div className="record-toolbar">
@@ -502,7 +502,7 @@ function Services({ branchId }) {
               <div><span>Authorized branches</span><strong>{detailBranches.length || '—'}</strong></div>
               <div><span>Branch offerings saved</span><strong>{configuredBranchCount} / {detailBranches.length || 0}</strong></div>
               <div><span>Eligible counters</span><strong>{activeMappingCount ?? '—'}</strong></div>
-              <div><span>Category / subcategory</span><strong>{DEMO_MODE ? "Not configured · Preview only" : "See advanced settings"}</strong></div>
+              <div><span>Category / subcategory</span><strong>See advanced settings</strong></div>
             </div>
 
             <div className={styles.stageSummary}>
@@ -603,7 +603,7 @@ function Services({ branchId }) {
             </section>
 
             <details className={styles.advancedSection} open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-              <summary>Advanced service settings {DEMO_MODE && <span className={styles.previewLabel}>PREVIEW ONLY</span>}</summary>
+              <summary>Advanced service settings</summary>
               {DEMO_MODE ? <ServiceAdvancedPreview key={`${business?.id}:${detail.id}:${branchId || "global"}`} businessId={business?.id} serviceId={detail.id} branchId={branchId} canEdit={branchId ? canManageRelationships : canEditService} branchName={branchId ? branchById(branchId)?.name : null} /> : <CatalogProfilesLive key={`${business?.id}:${detail.id}:${branchId || "global"}`} serviceId={detail.id} offerings={detailOfferings} branches={branches} canEdit={branchId ? canManageRelationships : canEditService} globalAccess={globalAccess&&!branchId} />}
             </details>
           </div>
@@ -615,10 +615,10 @@ function Services({ branchId }) {
                 : 'Services are shared master records. Branch availability and counter eligibility are configured from each service.'}</div>
               {canSelectServices && selection.selected.length > 0 && <BulkActions selection={selection} allowLoaded actions={[
                 ...(canEditService ? [
-                  { label: DEMO_MODE ? 'Activate selected · Preview' : 'Activate selected', onSelect: () => setBulkAction('Activate') },
-                  { label: DEMO_MODE ? 'Deactivate selected · Preview' : 'Deactivate selected', onSelect: () => setBulkAction('Deactivate') },
+                  { label: 'Activate selected', onSelect: () => setBulkAction('Activate') },
+                  { label: 'Deactivate selected', onSelect: () => setBulkAction('Deactivate') },
                 ] : []),
-                ...(canDeleteService ? [{ label: DEMO_MODE || role==='STAFF' ? 'Delete selected · Preview' : 'Delete selected', onSelect: () => setBulkAction('Delete') }] : []),
+                ...(canDeleteService ? [{ label: 'Delete selected', onSelect: () => setBulkAction('Delete') }] : []),
               ]} />}
             </div>
             {loading ? <div className="loading-state">Loading services…</div> : !data && loadError ? null : !filteredServices.length ? (
@@ -678,20 +678,6 @@ function Services({ branchId }) {
       {canSelectServices && !!selection.selected.length && !DEMO_MODE && role !== 'STAFF' && ['Activate','Deactivate','Delete'].includes(bulkAction) && <LiveActivation
         key={JSON.stringify([bulkAction,selection.selected])} kind="services" ids={selection.selected} deleteServices={bulkAction==='Delete'} isActive={bulkAction==='Activate'} businessId={businessId}
         onClose={()=>setBulkAction('')} onApplied={async()=>{setBulkAction('');selection.clear();await refresh();}}/>}
-      {canSelectServices && !!selection.selected.length && (DEMO_MODE || role === 'STAFF' || !['Activate','Deactivate','Delete'].includes(bulkAction)) && <Modal open={!!bulkAction} onClose={() => setBulkAction('')} title={`${bulkAction} selected · Preview`}>
-        <div className={styles.bulkPreview}>
-          <div><span>Action</span><strong>{bulkAction} services</strong></div>
-          <div><span>Scope</span><strong>{branchFilter ? branchById(branchFilter)?.name || 'Selected authorized branch' : 'All authorized branches'} · Current filters</strong></div>
-          <div><span>Selected</span><strong>{selection.selected.length} loaded service records</strong></div>
-          <div><span>Known eligible</span><strong>Not established for a bulk mutation</strong></div>
-          <div><span>Blocked</span><strong>Requires backend validation</strong></div>
-          <div><span>Unknown</span><strong>{selection.selected.length} pending backend validation</strong></div>
-          <Stage state="pending">PREVIEW ONLY · No production data changed</Stage>
-          <p className={styles.muted}>This preview does not issue individual requests or simulate an atomic bulk operation.</p>
-        </div>
-        <Button className="preview-close" type="button" variant="outline" onClick={() => setBulkAction('')}>Close preview</Button>
-      </Modal>}
-
       {editing && <Modal open wide={editing.kind === 'service' || editing.kind === 'mapping'} onClose={() => setEditing(null)}
         title={`${editing.mode === 'create' ? 'Add' : 'Edit'} ${editing.kind === 'service' ? 'service' : editing.kind === 'mapping' ? 'counter eligibility' : 'branch offering'}`}
         description={editing.kind === 'service' ? 'Create or update the shared master service. Branch availability and counter eligibility are configured separately after saving.' : editing.kind === 'mapping' ? 'Update this individual counter mapping. Only counters in the selected branch are available.' : 'Save this branch relationship separately from the master service and counter mappings.'}>

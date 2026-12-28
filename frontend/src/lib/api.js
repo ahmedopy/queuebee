@@ -1,7 +1,7 @@
-import { demoRequest } from './demo-api';
 import { ApiError } from './api-error';
 export { ApiError } from './api-error';
-export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+// Product routes always use the real API. Legacy sample components are not reachable.
+export const DEMO_MODE = false;
 const PREFIX = '/api/v1';
 let csrfTokenInMemory = null;
 
@@ -23,7 +23,6 @@ async function parseResponse(response) {
   return body;
 }
 export async function ensureCsrf() {
-  if (DEMO_MODE) return 'demo';
   // If Django exposes a readable csrftoken cookie, use it. If CSRF_COOKIE_HTTPONLY
   // is enabled, /auth/csrf/ must return a csrfToken in JSON instead.
   const existing = getCookie('csrftoken');
@@ -40,7 +39,6 @@ export async function ensureCsrf() {
 }
 export async function api(path, {method='GET', data, params={}, signal}={}) {
   const upper=method.toUpperCase();
-  if (DEMO_MODE) return demoRequest(path,{method:upper,data,params});
   const headers={Accept:'application/json'};
   if (data !== undefined) headers['Content-Type']='application/json';
   if (!['GET','HEAD','OPTIONS'].includes(upper)) headers['X-CSRFToken']=await ensureCsrf();

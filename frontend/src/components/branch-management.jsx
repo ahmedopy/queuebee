@@ -43,7 +43,6 @@ import { assignedToBranch, belongsToBranch, useBranchResources } from './branch-
 import styles from './branch-workspace.module.css';
 import { useLive } from '@/hooks/use-live';
 
-const BranchCreatePreview = dynamic(() => import('./branch-create-preview'));
 const BranchCreateLive = dynamic(() => import('./branch-create-live'));
 
 export default function BranchManagement({ branchId, section }) {
@@ -117,7 +116,7 @@ function Branches({ branchId, section }) {
 
   const resources = useBranchResources(null, branchId ? 'none' : 'listing');
   const selection = useBulkSelection(
-    !branchId && canView && canEdit && !loading && !loadError
+    !branchId && canView && canEdit && role!=='STAFF' && !loading && !loadError
       ? rows.map((row) => row.id)
       : [],
     JSON.stringify([id, branchAccessKey, search, filter, canEdit]),
@@ -282,9 +281,9 @@ function Branches({ branchId, section }) {
                       <Button size="sm" icon={Plus} onClick={() => open(null)}>
                         Add branch
                       </Button>
-                      <select
+                      {role==='OWNER'&&<select
                         className="filter-select"
-                        aria-label="More branch creation options (preview)"
+                        aria-label="More branch creation options"
                         value=""
                         disabled={loading || Boolean(loadError)}
                         onChange={(event) => setCreatePreview(event.target.value || null)}
@@ -293,7 +292,7 @@ function Branches({ branchId, section }) {
                         <option value="template">From template</option>
                         <option value="import">Import CSV / Excel</option>
                         <option value="clone">Clone branch</option>
-                      </select>
+                      </select>}
                     </>
                   )
                   : null
@@ -353,7 +352,7 @@ function Branches({ branchId, section }) {
                     <TableWrap>
                       <thead>
                         <tr>
-                          {canEdit && (
+                          {canEdit && role!=='STAFF' && (
                             <th scope="col" className={styles.selectionCell}>
                               <SelectionCheckbox
                                 checked={selection.all}
@@ -377,8 +376,8 @@ function Branches({ branchId, section }) {
                                 <BulkActions
                                   selection={selection}
                                   actions={[
-                                    { label: DEMO_MODE || role==='STAFF' ? 'Activate selected · Preview' : 'Activate selected', onSelect: () => setBatchPreview('activate') },
-                                    { label: DEMO_MODE || role==='STAFF' ? 'Deactivate selected · Preview' : 'Deactivate selected', onSelect: () => setBatchPreview('deactivate') },
+                                    { label: 'Activate selected', onSelect: () => setBatchPreview('activate') },
+                                    { label: 'Deactivate selected', onSelect: () => setBatchPreview('deactivate') },
                                   ]}
                                 />
                               ) : 'Manage'}
@@ -393,7 +392,7 @@ function Branches({ branchId, section }) {
                             className={selection.has(row.id) ? styles.selectedRow : undefined}
                             {...rowActivationProps(canEdit ? () => open(row) : null, `Edit ${row.name}`)}
                           >
-                            {canEdit && (
+                            {canEdit && role!=='STAFF' && (
                               <td className={styles.selectionCell}>
                                 <SelectionCheckbox
                                   checked={selection.has(row.id)}
@@ -489,36 +488,12 @@ function Branches({ branchId, section }) {
         </Panel>
       )}
 
-      {canCreateBranch && !branchId && createPreview && !loading && !loadError && (
-        !DEMO_MODE && role === 'OWNER' ?
+      {canCreateBranch && role==='OWNER' && !branchId && createPreview && !loading && !loadError && (
           <BranchCreateLive key={createPreview} mode={createPreview} branches={(data || []).filter((branch) => canAccessBranch(branch.id))}
-            onClose={() => setCreatePreview(null)} onApplied={async () => {setCreatePreview(null); await refresh();}} /> :
-          <BranchCreatePreview key={createPreview} mode={createPreview} branches={(data || []).filter((branch) => canAccessBranch(branch.id))}
-            onClose={() => setCreatePreview(null)} />
+            onClose={() => setCreatePreview(null)} onApplied={async () => {setCreatePreview(null); await refresh();}} />
       )}
 
       {canEdit && !branchId && batchPreview && selectedRows.length>0 && !DEMO_MODE && role!=='STAFF' && <LiveActivation key={JSON.stringify([batchPreview,selection.selected])} kind="branches" ids={selectedRows.map(row=>row.id)} isActive={batchPreview==='activate'} businessId={id} onClose={()=>setBatchPreview(null)} onApplied={async()=>{setBatchPreview(null);selection.clear();await refresh();}}/>}
-      {canEdit && !branchId && (DEMO_MODE || role==='STAFF') && (
-        <Modal
-          open={Boolean(batchPreview && selectedRows.length)}
-          onClose={() => setBatchPreview(null)}
-          title={`${batchPreview === 'activate' ? 'Activate' : 'Deactivate'} selected branches — preview only`}
-          description="No changes will be saved. Bulk operations require backend integration."
-        >
-          <p className={styles.previewText}>
-            {selectedRows.length} selected loaded matching branches. The backend must validate plan limits, current tickets and authorization before any bulk change.
-          </p>
-          <ul className={styles.previewList}>
-            {selectedRows.map((row) => (
-              <li key={row.id}>
-                {row.name} — {row.is_active === (batchPreview === 'activate') ? 'Already in target state' : 'Requires backend validation'}
-              </li>
-            ))}
-          </ul>
-          <Button className="preview-close" type="button" variant="outline" onClick={() => setBatchPreview(null)}>Close preview</Button>
-        </Modal>
-      )}
-
       {canEdit && (
         <Modal
           open={!!editing}

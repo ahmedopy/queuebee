@@ -284,7 +284,7 @@ function Staff({ branchId }) {
               Roles & permissions
             </button>}
             <button type="button" role="tab" aria-selected={tab === 'shifts'} className={tab === 'shifts' ? 'active' : ''}
-              onClick={() => { setTab('shifts'); setDetailId(null); }}>{DEMO_MODE ? "Shifts · Preview" : "Shifts"}</button>
+              onClick={() => { setTab('shifts'); setDetailId(null); }}>Shifts</button>
           </div>
           {tab === 'members' && detail && (
             <Button size="sm" icon={Plus} onClick={() => open()}>
@@ -429,7 +429,7 @@ function Staff({ branchId }) {
                               <th>Branch access</th>
                               <th>Status</th>
                               {isOwner && <th className="bulk-action-cell" data-column-label="Actions">
-                      <ManagementSelection selection={selection} label="members" actions={['Assign branches', 'Assign role', 'Activate selected', 'Deactivate selected']} />
+                      <ManagementSelection selection={selection} label="members" liveTeam={{businessId,branches:visibleBranches,roles,onApplied:async()=>{await refresh();await refreshAccess();}}} actions={['Assign branches', 'Assign role', 'Activate selected', 'Deactivate selected']} />
                     </th>}
                             </tr>
                           </thead>

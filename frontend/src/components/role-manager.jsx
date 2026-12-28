@@ -179,7 +179,7 @@ export default function RoleManager({
                       <th className="numeric-cell">Page access</th>
                       <th>Type</th>
                       <th className="bulk-action-cell" data-column-label="Actions">
-                      <ManagementSelection selection={selection} label="custom roles" actions={['Delete selected']} />
+                      <ManagementSelection selection={selection} label="custom roles" liveRole={{businessId,onApplied:async()=>{await refresh();onRolesChanged?.();}}} actions={['Delete selected']} />
                     </th>
                     </tr>
                   </thead>

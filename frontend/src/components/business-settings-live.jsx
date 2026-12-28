@@ -61,7 +61,7 @@ export default function BusinessSettingsLive({ branches, onBack }) {
     <ErrorNotice error={error}/><Button size="sm" variant="outline" disabled={busy} onClick={()=>{setReview(null);setReload(v=>v+1);}}>Reload saved settings</Button>
     {!saved?<p>Loading saved settings…</p>:<>
     <div className={styles.tabs}>{TABS.map(x=><button type="button" key={x} className={`${styles.tab} ${tab===x?styles.activeTab:''}`} onClick={()=>{setTab(x);setDraft(saved.values);setReview(null);setMessage('');}}>{x}</button>)}</div>
-    <Notice>Schedules, holidays, capacity and no-show timeouts are enforced. Closing review and external providers require further integration; unset settings remain unconfigured.</Notice>
+    <Notice>Schedules, holidays, capacity, no-show timeouts and closing review follow the saved operating policy. Provider-dependent features require an available payment, verification or notification service.</Notice>
     <Panel title={tab}>
       {tab===TABS[0] && ['brand','description','instructions'].map((key)=><Field key={key} label={key==='brand'?'Display name':key}><input value={draft[key]??''} maxLength={key==='brand'?100:300} onChange={e=>set(key,e.target.value)}/></Field>)}
       {tab===TABS[1] && <>

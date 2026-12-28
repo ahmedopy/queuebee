@@ -26,8 +26,10 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id}}))),[base,key],15000);
   const {data: catalog}=useLive(()=>api(`${base}/packages/`),[base],15000);
   const packages=(catalog?.packages||[]).filter(p=>p.branch_service_ids.length===ids.length&&p.branch_service_ids.every(id=>ids.includes(id)));
-  const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:mode==='preferred'?Number(staff[id]||0):null}));
-  const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id)));
+  const preferredAvailable=ids.length>0&&options?.length===ids.length&&options.every(item=>item.staff?.length>0);
+  const preferred=mode==='preferred'&&preferredAvailable;
+  const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:preferred?Number(staff[id]||0):null}));
+  const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||(preferred&&selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id))));
   const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null,channel});
   const activeQuote=quote?.selectionKey===selectionKey?quote:null;
   async function review(){
@@ -61,8 +63,9 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
     <fieldset className={styles.staffPreference} disabled={busy}>
       <legend>{t('Staff preference')}</legend>
       <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='automatic'} onChange={()=>{setMode('automatic');setQuote(null);}}/>{t('No preference — Best fit')}</label>
-      <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='preferred'} onChange={()=>{setMode('preferred');setQuote(null);}}/>{t('Choose preferred staff')}</label>
-      {mode==='preferred'&&services.map((service,i)=><Field key={ids[i]} label={service.name}>
+      {(preferredAvailable||mode==='preferred')&&<label className={styles.choice}><input type="radio" name="managed-staff" disabled={!preferredAvailable} checked={mode==='preferred'} onChange={()=>{setMode('preferred');setQuote(null);}}/>{t('Choose preferred staff')}</label>}
+      {mode==='preferred'&&!preferredAvailable&&<Notice tone='warning'>{t('No qualified staff is currently available for the selected services. Choose automatic assignment or try again later.')}</Notice>}
+      {preferred&&services.map((service,i)=><Field key={ids[i]} label={service.name}>
         <select value={staff[ids[i]]||''} disabled={loading||!!optionsError} onChange={e=>{setStaff(prev=>({...prev,[ids[i]]:e.target.value}));setQuote(null);}}>
           <option value="">{t('Preferred staff')}</option>
           {(options?.[i]?.staff||[]).map(m=><option key={m.id} value={m.id}>{m.display_name}{m.average_rating!=null?` · ${m.average_rating}/5 (${m.review_count})`:''}</option>)}
@@ -80,7 +83,7 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
       <div className={styles.row}><span>{t('Discount')}</span><strong>{activeQuote.price_snapshot.discount}</strong></div>
       <div className={styles.row}><span>{t('First-time bonus')}</span><strong>{activeQuote.price_snapshot.currency} {activeQuote.price_snapshot.bonus}</strong></div>
       <div className={styles.row}><span>{t('Total')}</span><strong>{activeQuote.price_snapshot.total}</strong></div>
-      {!activeQuote.join_enabled&&<Notice tone="warning">{t('Before-service payment is not available yet.')}</Notice>}
+      {!activeQuote.join_enabled&&<Notice tone="warning">{t('This visit requires payment before service, but payment is unavailable at this branch. Please contact reception.')}</Notice>}
     </section>}
     <Button onClick={review} loading={busy} disabled={!valid}>{t('Review price and availability')}</Button>
     {activeQuote&&<Button onClick={join} loading={busy} disabled={!valid||!activeQuote.join_enabled||(channel==='remote'&&(!remote?.available||!proof.trim()))}>{t('Join selected services')}</Button>}

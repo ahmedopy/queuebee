@@ -61,7 +61,6 @@ export default function PublicJoin() {
     b = params.businessSlug,
     branch = params.branchSlug,
     [selected, setSelected] = useState(null),
-    [staffPreference, setStaffPreference] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(null);
   const { data, loading, error: loadError, refresh } = useLive(() => api(`/public/${b}/${branch}/services/`), [b, branch], 15000);
@@ -69,27 +68,17 @@ export default function PublicJoin() {
   const services = Array.isArray(data) ? data : Array.isArray(data?.services) ? data.services : listResults(data);
   const scope = `${b}/${branch}`;
   const selectedIds = selected?.scope === scope
-    ? selected.ids
+    ? (managed ? selected.ids : selected.ids.slice(0,1))
     : [];
   const chosenServices = services.filter((service) => selectedIds.includes(String(service.id)));
   const missingSelection = selectedIds.some(id => !services.some(service => String(service.id) === id));
   const chosen = !loading && !loadError && !missingSelection && selectedIds.length === 1 && chosenServices.length === 1 ? chosenServices[0] : null;
-  const staffPreferenceMode = staffPreference?.scope === scope
-    ? staffPreference.mode
-    : 'automatic';
-  const requiresPreferredStaff = staffPreferenceMode === 'preferred';
-
-  function chooseStaffPreference(mode) {
-    setStaffPreference({ scope, mode });
-    setError(null);
-  }
-
   function toggleService(id) {
     const key = String(id);
     const current = chosenServices.map((service) => String(service.id));
     setSelected({
       scope,
-      ids: current.includes(key) ? current.filter((value) => value !== key) : [...current, key],
+      ids: current.includes(key) ? current.filter((value) => value !== key) : managed ? [...current, key] : [key],
     });
     setError(null);
   }
@@ -109,8 +98,6 @@ export default function PublicJoin() {
   }
   async function join() {
     if (!chosen) return;
-    // Do not silently submit an unrestricted ticket when a customer requests a specific staff member.
-    if (requiresPreferredStaff) return;
     setBusy(true);
     setError(null);
     const offeringId = chosen.branch_service_id || chosen.id;
@@ -180,8 +167,8 @@ export default function PublicJoin() {
           <div className={styles.joinGrid}>
             <section className={styles.panel} aria-labelledby="service-options">
               <h2 id="service-options">{t("Available services")}</h2>
-              <p className={styles.muted}>{t("Choose the services you need. Packages are separate from individual services.")}</p>
-              {services.length > 1 && (
+              <p className={styles.muted}>{managed?t("Choose the services you need. Packages are separate from individual services."):t("Choose one service to join the queue.")}</p>
+              {managed && services.length > 1 && (
                 <label className={styles.serviceSelectAll}>
                   <SelectionCheckbox
                     checked={chosenServices.length === services.length}
@@ -229,69 +216,15 @@ export default function PublicJoin() {
                   </ul>
                 ) : <p className={styles.muted}>{t("Select at least one service.")}</p>}
                 {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${selectedIds.join(",")}`} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
-                {!managed && chosenServices.length > 0 && (
-                  <fieldset className={styles.staffPreference} disabled={busy}>
-                    <legend>{t("Staff preference")}</legend>
-                    <div className={styles.options}>
-                      <label
-                        className={styles.choice}
-                        data-selected={!requiresPreferredStaff}
-                      >
-                        <input
-                          type="radio"
-                          name="staff-preference"
-                          value="automatic"
-                          checked={!requiresPreferredStaff}
-                          onChange={() => chooseStaffPreference('automatic')}
-                        />
-                        <span className={styles.choiceText}>
-                          <strong>{t("No preference — Best fit")}</strong>
-                          <small>{t("Continue with the existing queue.")}</small>
-                        </span>
-                      </label>
-                      <label
-                        className={styles.choice}
-                        data-selected={requiresPreferredStaff}
-                      >
-                        <input
-                          type="radio"
-                          name="staff-preference"
-                          value="preferred"
-                          checked={requiresPreferredStaff}
-                          onChange={() => chooseStaffPreference('preferred')}
-                        />
-                        <span className={styles.choiceText}>
-                          <strong>{t("Choose preferred staff")}</strong>
-                          <small>{t("Request a specific qualified staff member.")}</small>
-                        </span>
-                      </label>
-                    </div>
-                    {requiresPreferredStaff && (
-                      <div className={styles.staffUnavailable}>
-                        <label htmlFor="preferred-staff">{t("Preferred staff")}</label>
-                        <select id="preferred-staff" disabled>
-                          <option>{t("Staff selection not yet available")}</option>
-                        </select>
-                        <Notice tone="warning">
-                          {t("Staff preference booking is not connected to this page yet. Select No preference to continue without a staff request.")}
-                        </Notice>
-                      </div>
-                    )}
-                  </fieldset>
-                )}
-                {!managed && <>{chosenServices.length > 1 ? (
-                  <Notice tone="warning">
-                    {t("Multiple services are selected. Joining them as one visit is not supported by the current server. Choose one service to join now.")}
-                  </Notice>
-                ) : chosen && !requiresPreferredStaff && <p className={styles.muted}>{t("Confirm to receive your unique ticket number.")}</p>}
+                {!managed && <>{chosen && <p className={styles.muted}>{t("Confirm to receive your unique ticket number.")}</p>}
                 <Button
                   icon={Ticket}
                   onClick={join}
                   loading={busy}
-                  disabled={!chosen || requiresPreferredStaff}
+                  disabled={!chosen}
                   size="lg"
                 >
-                  {chosenServices.length > 1 ? t("Join selected services") : t("Join this queue")} <ArrowRight size={16} />
+                  {t("Join this queue")} <ArrowRight size={16} />
                 </Button></>}
                 <p className={styles.centerNote}>{t("Free check-in · No sign-in · No personal details")}</p>
                 <CopyButton

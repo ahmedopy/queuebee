@@ -219,8 +219,8 @@ class CloneView(ConfigurationView):
 class BulkMappingView(ConfigurationView):
     @transaction.atomic
     def post(self,request):
-        b,a=lock(request,"services",owner=True)
-        d=parse(MappingBatch,request);rows=[];seen=set();expected={}
+        b,a=lock(request,"services")
+        d=parse(MappingBatch,request);rows=[];seen=set();expected={};paused_offerings=set()
         before=serviceable_waiting_offerings(b.pk)
         for item in d["changes"]:
             key=(item["counter_id"],item["offering_id"])
@@ -229,8 +229,9 @@ class BulkMappingView(ConfigurationView):
             c=Counter.objects.filter(pk=key[0],business=b).first()
             o=BranchService.objects.filter(pk=key[1],branch__business=b,service__business=b).first()
             if not c or not o or c.branch_id!=o.branch_id:invalid("Invalid counter or offering.")
+            require_branch(a,c.branch_id)
             active=item["is_active"]
-            if active and not(c.is_active and c.branch.is_active and o.is_active and o.service.is_active):
+            if active and not(c.is_active and not c.archived_at and c.branch.is_active and o.is_active and o.service.is_active):
                 invalid("Only active counter/service relationships can be assigned.")
             mapping=CounterService.objects.filter(counter=c,branch_service=o).first()
             state=mapping.is_active if mapping else None
@@ -242,8 +243,14 @@ class BulkMappingView(ConfigurationView):
             if mapping is None and not active:invalid("Cannot pause a missing mapping.")
             if mapping is None:CounterService.objects.create(counter=c,branch_service=o,is_active=True)
             elif mapping.is_active!=active:
+                if not active:paused_offerings.add(o.pk)
                 mapping.is_active=active;mapping.save(update_fields=["is_active"])
             rows.append({"counter_id":c.pk,"offering_id":o.pk,"is_active":active})
+        for offering_id in paused_offerings:
+            if (not CounterService.objects.filter(branch_service_id=offering_id,is_active=True).exists()
+                and Ticket.objects.filter(branch_service_id=offering_id,status__in=Ticket.ACTIVE_STATUSES).exists()):
+                from queues.services import fail
+                fail("ACTIVE_TICKETS","Cannot pause the final mapping while tickets are active.")
         ensure_waiting_customers_protected(b.pk,before)
         response=result(request,b,"bulk_mapping",d["apply"],rows)
         response.data["expected"]=expected

@@ -15,11 +15,8 @@ import { selectionStatus } from '@/lib/selection.mjs';
 import { dateDisplay, statusLabel, timeDisplay, todayDhaka } from '@/lib/format.mjs';
 import {
   ACTIVE_QUEUE_STATES,
-  PREVIEW_LABELS,
-  bulkPreviewImpact,
   elapsedMinutes,
   filterQueueTickets,
-  previewActions,
   queueCounts,
   ticketService,
   ticketToken,
@@ -28,7 +25,6 @@ import QueueTicketActions from './queue-ticket-actions';
 import LiveQueueAction, {liveActions,LIVE_LABELS} from './live-queue-action';
 import styles from './queue-operations.module.css';
 
-const QueueExceptionPreview = dynamic(() => import('./queue-exception-preview'));
 const PAGE_SIZE = 20;
 const GROUP_LABELS = {
   WAITING: 'Waiting room',
@@ -45,7 +41,6 @@ function TicketDetail({
   busy,
   act,
   onBack,
-  onPreview,
   onLive,
   manager,
 }) {
@@ -87,17 +82,6 @@ function TicketDetail({
           <div className={styles.actions}>
             <QueueTicketActions ticket={ticket} canEdit={canEdit} busy={busy} act={act} />
             {canEdit&&ticket.advanced_operations&&liveActions(ticket,manager).map(action=><Button key={action} size="sm" variant="outline" disabled={!!busy} onClick={()=>onLive(action,[ticket])}>{LIVE_LABELS[action]}</Button>)}
-            {canEdit && !ticket.advanced_operations && previewActions(ticket).map((action) => (
-              <Button
-                key={action}
-                size="sm"
-                variant="outline"
-                disabled={!!busy}
-                onClick={() => onPreview(action, ticket.id)}
-              >
-                {PREVIEW_LABELS[action]} · Preview
-              </Button>
-            ))}
           </div>
         </Panel>
         <Panel title="Ticket history">
@@ -109,7 +93,7 @@ function TicketDetail({
           ))}
           {!times.length && <p className={styles.meta}>No timestamps available.</p>}
           <p className={styles.meta}>
-            {DEMO_MODE ? "Preview timestamps." : historyError ? "Event history could not be loaded." : "Server-recorded ticket events are listed below."} Terminal tickets cannot reopen.
+            {historyError ? "Event history could not be loaded." : "Server-recorded ticket events are listed below."} Terminal tickets cannot reopen.
           </p>
           {history?.events?.map(event=><div className={styles.detailRow} key={event.id}><span>{event.reason}{event.detail?` · ${event.detail}`:""}</span><strong>{dateDisplay(event.created_at)} · {timeDisplay(event.created_at)}</strong></div>)}
           {history?.truncated&&<p className={styles.meta}>Showing the latest 100 events.</p>}
@@ -142,7 +126,6 @@ export default function QueueOperations({
   const [focus, setFocus] = useState('');
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState(null);
-  const [preview, setPreview] = useState(null);
   const [live,setLive]=useState(null);
   const advanced=tickets.some(t=>t.advanced_operations===true);
   const counts = queueCounts(tickets, todayDhaka());
@@ -152,7 +135,7 @@ export default function QueueOperations({
   const services = [...new Set(activeTickets.map(ticketService))].sort();
   const filters = { status, service, counter: counterFilter };
   const filtered = filterQueueTickets(activeTickets, filters);
-  const eligibleIds = canEdit && !stale && (!advanced||manager)
+  const eligibleIds = canEdit && !stale && advanced && manager
     ? filtered
       .filter((ticket) => (advanced&&manager?['WAITING','CALLED','HOLD']:['WAITING','CALLED']).includes(ticket.status))
       .map((ticket) => ticket.id)
@@ -185,17 +168,6 @@ export default function QueueOperations({
   function changeFilter(setter, value) {
     setter(value);
     setPage(1);
-    setPreview(null);
-  }
-
-  function openPreview(action, id) {
-    if (!freshEdit || busy) return;
-    setPreview({
-      action,
-      ids: id == null ? [...selection.selected] : [String(id)],
-      single: id != null,
-      scope,
-    });
   }
 
   function openLive(action,rows){if(freshEdit&&!busy)setLive({action,ids:rows.map(t=>String(t.id)),scope});}
@@ -205,20 +177,7 @@ export default function QueueOperations({
       const rows=selection.selected.map(id=>tickets.find(t=>String(t.id)===String(id))).filter(Boolean);
       return ['hold','resume','cancel','return'].filter(action=>rows.length&&rows.every(row=>liveActions(row,manager).includes(action))).map(action=>({label:LIVE_LABELS[action],onSelect:()=>openLive(action,rows)}));
     }
-    return ['transfer','hold','cancel'].map(action=>({label:`${PREVIEW_LABELS[action]} · Preview`,onSelect:()=>openPreview(action)}));
-  }
-  const validPreview = freshEdit && preview?.scope === scope ? preview : null;
-  let impact = null;
-  if (validPreview?.single) {
-    const row = tickets.find((ticket) => String(ticket.id) === validPreview.ids[0]);
-    const eligible = row && previewActions(row).includes(validPreview.action);
-    impact = {
-      affected: eligible ? [row] : [],
-      skipped: row && !eligible ? [row] : [],
-      missing: row ? 0 : 1,
-    };
-  } else if (validPreview) {
-    impact = bulkPreviewImpact(filtered, validPreview.ids, validPreview.action);
+    return [];
   }
 
   function clearFilters() {
@@ -226,12 +185,10 @@ export default function QueueOperations({
     setService('');
     setCounterFilter('');
     setPage(1);
-    setPreview(null);
   }
 
   function closeDetail() {
     setDetailId(null);
-    setPreview(null);
   }
 
   function renderCheckbox(ticket) {
@@ -261,10 +218,10 @@ export default function QueueOperations({
     <div className={styles.workspace}>
       {stale && (
         <p role="status" className={styles.meta}>
-          Showing last known queue data. Refresh before using new operational previews.
+          Showing last known queue data. Refresh before performing queue operations.
         </p>
       )}
-      {detail && !validPreview && (
+      {detail && (
         <Modal open wide title={`Ticket ${ticketToken(detail)}`} onClose={closeDetail}>
         <TicketDetail
           ticket={detail}
@@ -274,7 +231,6 @@ export default function QueueOperations({
           busy={busy}
           act={act}
           onBack={closeDetail}
-          onPreview={openPreview}
           onLive={openLive}
           manager={manager}
         />
@@ -284,7 +240,7 @@ export default function QueueOperations({
           {detailId && !detail && <p className={styles.meta}>That ticket is no longer in the loaded snapshot.</p>}
           <div className={styles.toolbar}>
             <strong>{role === 'STAFF' ? 'Counter focus · Operator workspace' : role === 'MANAGER' ? 'Floor manager · Branch operations' : role === 'OWNER' ? 'Business operations' : 'Queue operations'}</strong>
-            {role === 'STAFF' ? <span className={styles.meta}>Select an authorized counter. Staff assignment, shifts and availability are not available.</span> : <div className={styles.actions}>
+            {role === 'STAFF' ? <span className={styles.meta}>Select an authorized counter to operate the live queue.</span> : <div className={styles.actions}>
               {can('branches', 'view') && <Link className="btn btn-outline btn-sm" href={`/app/branches/${encodeURIComponent(branch.id)}`}>Branch workspace</Link>}
               {can('counters', 'view') && <Link className="btn btn-outline btn-sm" href={`/app/branches/${encodeURIComponent(branch.id)}?section=counters`}>Counters</Link>}
               {can('reports', 'view') && <Link className="btn btn-outline btn-sm" href="/app/reports">Reports</Link>}
@@ -529,21 +485,6 @@ export default function QueueOperations({
       {freshEdit&&live&&liveRows.length===live.ids.length&&live.scope===scope&&<LiveQueueAction
         key={JSON.stringify([live.action,live.ids,liveRows.map(t=>t.status)])} action={live.action} rows={liveRows}
         manager={manager} counters={counters} businessId={business.id} branchId={branch.id} onClose={()=>setLive(null)} onRefresh={onRefresh}/>}
-      {validPreview && impact && (
-        <QueueExceptionPreview
-          key={JSON.stringify([
-            validPreview.action,
-            validPreview.ids,
-            impact.affected.map((ticket) => [ticket.id, ticket.status]),
-          ])}
-          action={validPreview.action}
-          {...impact}
-          counters={counters}
-          readiness={stale ? null : readiness}
-          activeTickets={activeTickets}
-          onClose={() => setPreview(null)}
-        />
-      )}
     </div>
   );
 }
