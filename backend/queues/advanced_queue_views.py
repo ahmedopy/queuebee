@@ -41,7 +41,7 @@ class BranchTransferDecision(PublicJourneyBase):
     @transaction.atomic
     def post(self,request,token,proposal_id):
         j=get_journey(token,request,True)
-        p=get_object_or_404(BranchTransferProposal.objects.select_for_update().select_related("source_ticket","destination"),pk=proposal_id,journey=j)
+        p=get_object_or_404(BranchTransferProposal.objects.select_for_update(of=("self","destination")).select_related("source_ticket","destination"),pk=proposal_id,journey=j)
         d=parse(DecisionInput,request)
         decide_proposal(j,p,d["accept"])
         return Response(payload(j,browser_id(request)))
@@ -86,7 +86,7 @@ class BulkExceptions(PrivateQueueMixin,APIView):
         results=[]
         with transaction.atomic():
             for item in d["items"]:
-                ticket=get_object_or_404(scoped_ticket_queryset(access,branch).select_for_update(),pk=item["ticket_id"])
+                ticket=get_object_or_404(scoped_ticket_queryset(access,branch).select_for_update(of=("self",)),pk=item["ticket_id"])
                 require_target_branch(access,branch,ticket.branch_id)
                 before=ticket.status
                 if item.get("expected_status",before)!=before:

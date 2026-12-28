@@ -362,7 +362,7 @@ def call_next(counter, actor, *, ticket_id=None, specific_reason=None):
 @transaction.atomic
 def transition_ticket(ticket_id, next_status, *, actor=None, browser_id=None):
     lock_queue_configuration(Ticket.objects.values_list("business_id", flat=True).get(pk=ticket_id))
-    ticket = Ticket.objects.select_for_update().select_related("counter").get(pk=ticket_id)
+    ticket = Ticket.objects.select_for_update(of=("self",)).select_related("counter").get(pk=ticket_id)
     paths = {
         Ticket.Status.WAITING: (Ticket.Status.CANCELLED,),
         Ticket.Status.CALLED: (Ticket.Status.SERVING, Ticket.Status.NO_SHOW),

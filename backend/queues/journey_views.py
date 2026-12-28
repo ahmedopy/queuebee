@@ -216,7 +216,7 @@ class StaffDecision(PublicJourneyBase):
     @transaction.atomic
     def post(self,request,token,proposal_id):
         j=get_journey(token,request,True)
-        p=get_object_or_404(StaffChangeProposal.objects.select_for_update().select_related("stage__ticket","stage__offering"),pk=proposal_id,stage__journey=j)
+        p=get_object_or_404(StaffChangeProposal.objects.select_for_update(of=("self","stage","stage__offering")).select_related("stage__ticket","stage__offering"),pk=proposal_id,stage__journey=j)
         d=parse(DecisionInput,request)
         stage=p.stage
         if p.state!="PENDING":
@@ -237,7 +237,7 @@ class ExceptionAction(PrivateQueueMixin,APIView):
     def post(self,request,ticket_id,action):
         access,branch=get_queue_scope(request,action="edit")
         lock_queue_configuration(access.business_id)
-        ticket=get_object_or_404(scoped_ticket_queryset(access,branch).select_for_update(),pk=ticket_id)
+        ticket=get_object_or_404(scoped_ticket_queryset(access,branch).select_for_update(of=("self",)),pk=ticket_id)
         require_target_branch(access,branch,ticket.branch_id)
         d=parse(ExceptionInput,request)
         return self.execute(request,access,ticket,action,d)
