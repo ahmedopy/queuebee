@@ -346,7 +346,6 @@ class TicketList(PrivateQueueMixin, ListAPIView):
 
 
 class CounterAction(PrivateQueueMixin, APIView):
-    action = None
     permission_classes = [WorkspaceAccess]
 
     def post(self, request, counter_id, action):
