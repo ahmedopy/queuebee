@@ -61,12 +61,22 @@ export default function PublicJoin() {
     b = params.businessSlug,
     branch = params.branchSlug,
     [selected, setSelected] = useState(null),
+    [visitMode, setVisitMode] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(null);
   const { data, loading, error: loadError, refresh } = useLive(() => api(`/public/${b}/${branch}/services/`), [b, branch], 15000);
   const managed = data?.managed_journeys === true;
-  const services = Array.isArray(data) ? data : Array.isArray(data?.services) ? data.services : listResults(data);
+  const {data:appointmentCapability,error:appointmentCapabilityError,refresh:refreshAppointmentCapability} = useLive(
+    ()=>api(`/public/${b}/${branch}/appointment-capability/`),[b,branch],30000);
+  const visitType = managed && appointmentCapability?.enabled && visitMode?.scope === `${b}/${branch}` && visitMode?.type === 'appointment' ? 'appointment' : 'queue';
+  const queueServices = Array.isArray(data) ? data : Array.isArray(data?.services) ? data.services : listResults(data);
+  const services = visitType === 'appointment' ? (appointmentCapability?.services || []) : queueServices;
   const scope = `${b}/${branch}`;
+  function changeVisitType(type) {
+    setVisitMode({scope,type});
+    setSelected(null);
+    setError(null);
+  }
   const selectedIds = selected?.scope === scope
     ? (managed ? selected.ids : selected.ids.slice(0,1))
     : [];
@@ -140,7 +150,13 @@ export default function PublicJoin() {
         {data?.business?.description && <p className={styles.muted}>{data.business.description}</p>}
         {data?.business?.instructions && <Notice>{data.business.instructions}</Notice>}
         <ErrorNotice error={error || loadError} onRetry={refresh} />
-        {countersClosed && (
+        {managed && <ErrorNotice error={appointmentCapabilityError} onRetry={refreshAppointmentCapability}/>}
+        {managed && appointmentCapability?.enabled && <fieldset className={styles.staffPreference} disabled={busy}>
+          <legend>{t('Visit type')}</legend>
+          <label className={styles.choice}><input type="radio" name="public-visit-type" checked={visitType==='queue'} onChange={()=>changeVisitType('queue')}/>{t('Join the queue now')}</label>
+          <label className={styles.choice}><input type="radio" name="public-visit-type" checked={visitType==='appointment'} onChange={()=>changeVisitType('appointment')}/>{t('Book an appointment')}</label>
+        </fieldset>}
+        {visitType==='queue' && countersClosed && (
           <Notice tone="warning">
             {t("Counters currently closed. You can still join an open service queue; staff will need to open a counter before calling tickets.")}
           </Notice>
@@ -159,8 +175,8 @@ export default function PublicJoin() {
           <Panel>
             <EmptyState
               icon={Clock3}
-              title={t("Check-in is unavailable")}
-              description={t("This branch has no active services right now, or its queue is not accepting new tickets. Please ask reception for assistance.")}
+              title={t(visitType==='appointment'?"Appointments are not available.":"Check-in is unavailable")}
+              description={t(visitType==='appointment'?"No services are available for advance booking.":"This branch has no active services right now, or its queue is not accepting new tickets. Please ask reception for assistance.")}
             />
           </Panel>
         ) : (
@@ -215,7 +231,7 @@ export default function PublicJoin() {
                     ))}
                   </ul>
                 ) : <p className={styles.muted}>{t("Select at least one service.")}</p>}
-                {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${selectedIds.join(",")}`} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
+                {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${visitType}:${selectedIds.join(",")}`} visitType={visitType} appointmentCapability={appointmentCapability} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
                 {!managed && <>{chosen && <p className={styles.muted}>{t("Confirm to receive your unique ticket number.")}</p>}
                 <Button
                   icon={Ticket}
@@ -226,7 +242,7 @@ export default function PublicJoin() {
                 >
                   {t("Join this queue")} <ArrowRight size={16} />
                 </Button></>}
-                <p className={styles.centerNote}>{t("Free check-in · No sign-in · No personal details")}</p>
+                <p className={styles.centerNote}>{t(visitType==='appointment'?"No account needed · Phone verification at confirmation":"Free check-in · No sign-in · No personal details")}</p>
                 <CopyButton
                   value={typeof window !== 'undefined' ? window.location.href : ''}
                   label={t("Share branch link")}
@@ -235,13 +251,21 @@ export default function PublicJoin() {
               </section>
               <section className={styles.panel}>
                 <h2>{t("How it works")}</h2>
+                {visitType==='appointment'?<>
+                <ol className={styles.steps}>
+                  <li>{t("Choose a date and available time")}</li>
+                  <li>{t("Review appointment")}</li>
+                  <li>{t("Phone verification required to confirm")}</li>
+                </ol>
+                <p className={styles.muted}>{t("A reservation does not create a queue ticket until check-in.")}</p>
+                </>:<>
                 <ol className={styles.steps}>
                   <li>{t("Receive your ticket instantly")}</li>
                   <li>{t("Watch your queue position update")}</li>
                   <li>{t("Head to the counter when called")}</li>
                 </ol>
                 <p className={styles.muted}>{t("Keep the tracking link open or bookmark it. Updates are automatic every 8 seconds. Only this original browser session can cancel a waiting ticket.")}</p>
-                <p className={styles.privacy}><ShieldCheck size={17} aria-hidden="true" /> {t("Your ticket is anonymous and private.")}</p>
+                <p className={styles.privacy}><ShieldCheck size={17} aria-hidden="true" /> {t("Your ticket is anonymous and private.")}</p></>}
               </section>
             </aside>
           </div>

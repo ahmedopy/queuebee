@@ -11,7 +11,7 @@ import CustomerIdentityLive from './customer-identity-live';
 import BranchRecommendationsLive from './branch-recommendations-live';
 import CustomerAppointmentLive from './customer-appointment-live';
 
-export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId}) {
+export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId, visitType, appointmentCapability}) {
   const router=useRouter();
   const {t}=useCustomerLanguage();
   const [channel,setChannel]=useState('walkin'),[proof,setProof]=useState('');
@@ -57,9 +57,9 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   }
   if(!ids.length)return null;
   return <div className={styles.stack}>
-    <ErrorNotice error={error||optionsError}/>
-    {(remote?.available||channel==='remote')&&<Field label={t('Join method')}><select disabled={busy} value={channel} onChange={e=>{setChannel(e.target.value);setProof('');setQuote(null);}}><option value='walkin'>{t('At the branch')}</option>{remote?.available&&<option value='remote'>{t('Join remotely')}</option>}</select></Field>}
-    {channel==='remote'&&<><Notice>{t('Arrival verification is required before calling.')} {remote?.policy?.arrival_minutes??'—'} {t('min')}</Notice><LocationProof base={base} value={proof} onChange={setProof} disabled={busy}/></>}
+    <ErrorNotice error={visitType==='queue'?(error||optionsError):mode==='preferred'?optionsError:null}/>
+    {visitType==='queue'&&(remote?.available||channel==='remote')&&<Field label={t('Join method')}><select disabled={busy} value={channel} onChange={e=>{setChannel(e.target.value);setProof('');setQuote(null);}}><option value='walkin'>{t('At the branch')}</option>{remote?.available&&<option value='remote'>{t('Join remotely')}</option>}</select></Field>}
+    {visitType==='queue'&&channel==='remote'&&<><Notice>{t('Arrival verification is required before calling.')} {remote?.policy?.arrival_minutes??'—'} {t('min')}</Notice><LocationProof base={base} value={proof} onChange={setProof} disabled={busy}/></>}
     <fieldset className={styles.staffPreference} disabled={busy}>
       <legend>{t('Staff preference')}</legend>
       <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='automatic'} onChange={()=>{setMode('automatic');setQuote(null);}}/>{t('No preference — Best fit')}</label>
@@ -74,9 +74,9 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
     </fieldset>
     {packages.length>0&&<Field label={t('Package offer')}><select value={packageId} disabled={busy} onChange={e=>{setPackageId(e.target.value);setQuote(null);}}><option value="">{t('Individual services')}</option>{packages.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
     {ids.length>10&&<Notice tone="warning">{t('Select no more than 10 services.')}</Notice>}
+    {visitType==='appointment'?<CustomerAppointmentLive base={base} capability={appointmentCapability} selections={selections} packageId={packageId?Number(packageId):null} requestId={requestId} disabled={busy} setBusy={setBusy} valid={valid}/>:<>
     <CustomerIdentityLive base={base} disabled={busy} onChange={()=>setQuote(null)}/>
     <BranchRecommendationsLive base={base} ids={ids} busy={busy}/>
-    <CustomerAppointmentLive base={base} selections={selections} packageId={packageId?Number(packageId):null} requestId={requestId} disabled={busy}/>
     {activeQuote&&<section className={styles.panel}>
       <h2>{t('Review your visit')}</h2>
       <div className={styles.row}><span>{t('Subtotal')}</span><strong>{activeQuote.price_snapshot.currency} {activeQuote.price_snapshot.subtotal}</strong></div>
@@ -87,5 +87,6 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
     </section>}
     <Button onClick={review} loading={busy} disabled={!valid}>{t('Review price and availability')}</Button>
     {activeQuote&&<Button onClick={join} loading={busy} disabled={!valid||!activeQuote.join_enabled||(channel==='remote'&&(!remote?.available||!proof.trim()))}>{t('Join selected services')}</Button>}
+    </>}
   </div>;
 }

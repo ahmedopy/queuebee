@@ -126,6 +126,12 @@ def planned_slots(branch,selections,start,package_id=None,exclude=None):
         "starts_at":r[3].isoformat(),"ends_at":r[4].isoformat(),"counter_id":r[1].counter_id} for r in rows]}
     return p,rows,plan
 
+def reservation_quote_hash(plan, rows):
+    # Include allocated resources in the confirmation contract without exposing
+    # internal equipment identifiers in the public advisory quote.
+    allocations=[{"shift":r[1].pk,"resources":sorted(resource.pk for resource in r[2])} for r in rows]
+    return digest({"plan":plan,"allocations":allocations})
+
 def payload(a):
     return {"id":a.pk,"token":str(a.token),"branch_id":a.branch_id,"state":a.state,
         "starts_at":a.starts_at.isoformat(),"ends_at":a.ends_at.isoformat(),"revision":a.revision,
@@ -141,6 +147,8 @@ def write_stages(a,rows):
 @transaction.atomic
 def reserve(branch,browser,customer,d):
     lock_queue_configuration(branch.business_id)
+    from businesses.models import Branch
+    branch=Branch.objects.select_related("business").get(pk=branch.pk)
     if customer.business_id != branch.business_id:
         raise PermissionDenied("Customer identity is outside this business.")
     fingerprint=digest(d)
@@ -150,7 +158,7 @@ def reserve(branch,browser,customer,d):
             fail("REQUEST_ID_CONFLICT","Request identifier already used.")
         return old,False
     p,rows,plan=planned_slots(branch,d["selections"],d["starts_at"],d.get("package_id"))
-    if digest(plan)!=d["quote_hash"]: fail("QUOTE_CHANGED","Review the updated reservation quote.")
+    if reservation_quote_hash(plan,rows)!=d["quote_hash"]: fail("QUOTE_CHANGED","Review the updated reservation quote.")
     if Appointment.objects.filter(customer=customer,state="RESERVED",starts_at__lt=rows[-1][4],ends_at__gt=rows[0][3]).exists():
         fail("CUSTOMER_OVERLAP","You already have a reservation during this interval.")
     a=Appointment.objects.create(branch=branch,customer=customer,browser_session_id=browser,request_id=d["request_id"],

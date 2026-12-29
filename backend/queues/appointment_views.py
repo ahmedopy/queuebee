@@ -1,6 +1,7 @@
 from datetime import datetime, time, timedelta, timezone as utc_timezone
 from zoneinfo import ZoneInfo
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -8,14 +9,14 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from businesses.configuration_serializers import StrictSerializer
-from businesses.models import Branch
+from businesses.models import Branch, BranchService
 from businesses.setup_views import audit
 from .journey_views import PublicJourneyBase, public_branch, browser_id, parse, Selection
 from .customer_identity import current_customer
 from .rbac_access import PrivateQueueMixin,get_queue_scope,require_target_branch
 from .models import Appointment, AppointmentPolicy, AppointmentChangeProposal, CustomerJourney, JourneyPayment, TicketEvent
-from .appointments import planned_slots, reserve, reschedule, check_in, event, payload
-from .services import fail,lock_queue_configuration, QueueConflict
+from .appointments import planned_slots, reserve, reschedule, check_in, event, payload, reservation_quote_hash
+from .services import fail,lock_queue_configuration, QueueConflict, eligible_counter_mappings
 from .journey_domain import digest
 from .payments import record, data as payment_data
 
@@ -100,11 +101,17 @@ class AppointmentPublicQuote(PublicJourneyBase):
     @transaction.atomic
     def post(self,request,business_slug,branch_slug):
         b=public_branch(business_slug,branch_slug)
-        verified(request,b)
+        # Advisory only: browsing and quoting never require a verified identity
+        # or create a reservation. The booking endpoint still requires both.
+        customer=current_customer(request,b.business_id,browser_id(request))
         lock_queue_configuration(b.business_id)
         d=parse(QuoteInput,request)
-        _,_,plan=planned_slots(b,d["selections"],d["starts_at"],d["package_id"])
-        return Response({**plan,"quote_hash":digest(plan)})
+        _,rows,plan=planned_slots(b,d["selections"],d["starts_at"],d["package_id"])
+        if customer is not None and Appointment.objects.filter(
+                customer=customer,state="RESERVED",starts_at__lt=rows[-1][4],
+                ends_at__gt=rows[0][3]).exists():
+            fail("CUSTOMER_OVERLAP","You already have a reservation during this interval.")
+        return Response({**plan,"quote_hash":reservation_quote_hash(plan,rows),"advisory":True})
 
 class SlotSearchInput(StrictSerializer):
     selections=Selection(many=True,min_length=1,max_length=10)
@@ -118,7 +125,9 @@ class AppointmentSlots(PublicJourneyBase):
         from .appointments import policy
         from .journey_domain import policy_for
         b=public_branch(business_slug,branch_slug)
-        customer=verified(request,b)
+        # Existing verified customers get their overlap filter; anonymous
+        # visitors can discover the same public capacity without an OTP.
+        customer=current_customer(request,b.business_id,browser_id(request))
         d=parse(SlotSearchInput,request)
         p=policy(b)
         tz=ZoneInfo(policy_for(b)[1].get("timezone") or "Asia/Dhaka")
@@ -153,7 +162,7 @@ class AppointmentSlots(PublicJourneyBase):
                 if exc.get_codes() in ("BOOKING_WINDOW","OUTSIDE_SCHEDULE","SLOT_UNAVAILABLE","PACKAGE_UNAVAILABLE"):
                     continue
                 raise
-            if Appointment.objects.filter(customer=customer,state="RESERVED",
+            if customer is not None and Appointment.objects.filter(customer=customer,state="RESERVED",
                     starts_at__lt=rows[-1][4],ends_at__gt=rows[0][3]).exists():
                 continue
             result.append({"starts_at":rows[0][3].isoformat(),"ends_at":rows[-1][4].isoformat(),
@@ -335,4 +344,18 @@ class AppointmentCapability(PublicJourneyBase):
             p=policy(b)
         except APIException:
             return Response({"enabled":False,"verification_available":configured()})
-        return Response({"enabled":True,"verification_available":configured(),"policy":policy_data(p)})
+        from .journey_domain import policy_for
+        from businesses.setup_domain import admission_allowed
+        tz=ZoneInfo(policy_for(b)[1].get("timezone") or "Asia/Dhaka")
+        now=timezone.localtime(timezone.now(),tz)
+        # Advance booking is independent of today's queue capacity or hours.
+        mappings=eligible_counter_mappings(branch_id=b.pk,business_id=b.business_id).filter(
+            counter__counterprofile__dedicated=False)
+        offerings=BranchService.objects.filter(branch=b,is_active=True,service__is_active=True,
+            service__business_id=b.business_id).filter(Exists(mappings.filter(branch_service_id=OuterRef("pk"))))
+        services=[{"id":o.pk,"branch_service_id":o.pk,"service_id":o.service_id,"name":o.service.name,
+            "description":o.service.description,"token_prefix":o.token_prefix}
+            for o in offerings.select_related("service").order_by("pk")] if admission_allowed(b) else []
+        return Response({"enabled":True,"verification_available":configured(),"policy":policy_data(p),
+            "timezone":str(tz),"services":services,"min_day":str(now.date()),
+            "max_day":str((now+timedelta(days=p.horizon_days)).date())})
