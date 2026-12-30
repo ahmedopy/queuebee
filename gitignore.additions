@@ -1,0 +1,14 @@
+# Merge into existing root .gitignore
+/deploy/env/*.env
+/deploy/compose/image-tags.env
+/deploy/compose/candidate.env
+/backend/local.env
+/backend/.env
+/backend/db.sqlite3
+/backend/media/
+*.pem
+*.key
+*.dump
+*.sql.gz
+/deploy/backups/
+/deploy/logs/
