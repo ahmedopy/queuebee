@@ -186,12 +186,14 @@ def join_queue(
     # existing request_id retry check, preserving
     # idempotent ticket recovery.
 
-    has_eligible_counter = eligible_counter_mappings(
+    special_assistance = bool(journey_id and CustomerJourney.objects.filter(pk=journey_id,business=business,branch=branch,browser_session_id=browser_id,special_assistance=True).exists())
+    mappings = eligible_counter_mappings(
         branch_id=branch.id,
         business_id=business.id,
     ).filter(
         branch_service_id=offering.id,
-    ).exclude(counter__counterprofile__dedicated=True).exists()
+    )
+    has_eligible_counter = (mappings.filter(counter__counterprofile__dedicated=True) if special_assistance else mappings.exclude(counter__counterprofile__dedicated=True)).exists()
 
     if not has_eligible_counter:
         fail(
@@ -413,8 +415,11 @@ def ticket_ahead(ticket):
     if ticket.status != Ticket.Status.WAITING:
         return 0
 
+    from .models import JourneyStage
+    special=JourneyStage.objects.filter(ticket=ticket,journey__special_assistance=True).exists()
+    queue=Ticket.objects.filter(journey_stage__journey__special_assistance=True) if special else Ticket.objects.exclude(journey_stage__journey__special_assistance=True)
     return (
-        Ticket.objects
+        queue
         .filter(
             business_id=ticket.business_id,
             branch_id=ticket.branch_id,

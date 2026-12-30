@@ -11,7 +11,7 @@ import CustomerIdentityLive from './customer-identity-live';
 import BranchRecommendationsLive from './branch-recommendations-live';
 import CustomerAppointmentLive from './customer-appointment-live';
 
-export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId, visitType, appointmentCapability}) {
+export default function ManagedJourneyJoin({base, services, busy, setBusy, requestId, visitType, appointmentCapability, specialAssistance=false}) {
   const router=useRouter();
   const {t}=useCustomerLanguage();
   const [channel,setChannel]=useState('walkin'),[proof,setProof]=useState('');
@@ -23,14 +23,14 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   const [error,setError]=useState(null);
   const ids=services.map(s=>Number(s.branch_service_id || s.id));
   const key=ids.join(',');
-  const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id}}))),[base,key],15000);
+  const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id,...(specialAssistance?{special_assistance:true}:{})}}))),[base,key,specialAssistance],15000);
   const {data: catalog}=useLive(()=>api(`${base}/packages/`),[base],15000);
   const packages=(catalog?.packages||[]).filter(p=>p.branch_service_ids.length===ids.length&&p.branch_service_ids.every(id=>ids.includes(id)));
   const preferredAvailable=ids.length>0&&options?.length===ids.length&&options.every(item=>item.staff?.length>0);
   const preferred=mode==='preferred'&&preferredAvailable;
   const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:preferred?Number(staff[id]||0):null}));
   const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||(preferred&&selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id))));
-  const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null,channel});
+  const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null,channel,...(specialAssistance?{special_assistance:true}:{})});
   const activeQuote=quote?.selectionKey===selectionKey?quote:null;
   async function review(){
     setBusy(true);setError(null);setQuote(null);
@@ -74,9 +74,9 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
     </fieldset>
     {packages.length>0&&<Field label={t('Package offer')}><select value={packageId} disabled={busy} onChange={e=>{setPackageId(e.target.value);setQuote(null);}}><option value="">{t('Individual services')}</option>{packages.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
     {ids.length>10&&<Notice tone="warning">{t('Select no more than 10 services.')}</Notice>}
-    {visitType==='appointment'?<CustomerAppointmentLive base={base} capability={appointmentCapability} selections={selections} packageId={packageId?Number(packageId):null} requestId={requestId} disabled={busy} setBusy={setBusy} valid={valid}/>:<>
+    {visitType==='appointment'?<CustomerAppointmentLive specialAssistance={specialAssistance} base={base} capability={appointmentCapability} selections={selections} packageId={packageId?Number(packageId):null} requestId={requestId} disabled={busy} setBusy={setBusy} valid={valid}/>:<>
     <CustomerIdentityLive base={base} disabled={busy} onChange={()=>setQuote(null)}/>
-    <BranchRecommendationsLive base={base} ids={ids} busy={busy}/>
+    <BranchRecommendationsLive base={base} ids={ids} busy={busy} specialAssistance={specialAssistance}/>
     {activeQuote&&<section className={styles.panel}>
       <h2>{t('Review your visit')}</h2>
       <div className={styles.row}><span>{t('Subtotal')}</span><strong>{activeQuote.price_snapshot.currency} {activeQuote.price_snapshot.subtotal}</strong></div>

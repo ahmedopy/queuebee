@@ -28,6 +28,7 @@ class Selection(StrictSerializer):
     preferred_staff_id=serializers.IntegerField(min_value=1,allow_null=True,required=False,default=None)
 
 class QuoteInput(StrictSerializer):
+    special_assistance=serializers.BooleanField(required=False,default=False)
     selections=Selection(many=True,min_length=1,max_length=10)
     package_id=serializers.IntegerField(min_value=1,allow_null=True,required=False,default=None)
     channel=serializers.ChoiceField(choices=["walkin","remote"],required=False,default="walkin")
@@ -102,7 +103,7 @@ class StaffOptions(PublicJourneyBase):
         if "features" in vals and "Preferred staff" not in vals["features"]:
             return Response({"staff":[]})
         result={}
-        for counter,m in candidates(o):
+        for counter,m in candidates(o,special_assistance=serializers.BooleanField().run_validation(request.query_params.get("special_assistance",False))):
             # No email, phone or other private staff identity fields.
             if m.pk in result:
                 continue
@@ -143,7 +144,7 @@ class JourneyQuote(PublicJourneyBase):
         lock_queue_configuration(b.business_id)
         d=parse(QuoteInput,request)
         from .customer_identity import current_customer
-        _,price=build_quote(b,d["selections"],d["package_id"],current_customer(request,b.business_id,browser_id(request)),d["channel"])
+        _,price=build_quote(b,d["selections"],d["package_id"],current_customer(request,b.business_id,browser_id(request)),d["channel"],d["special_assistance"])
         return Response({"price_snapshot":price,"quote_hash":digest(price),"join_enabled":price["payment_timing"]!="before" or __import__("queues.payments",fromlist=["available"]).available()})
 
 class JourneyJoin(PublicJourneyBase):
@@ -160,7 +161,7 @@ class JourneyJoin(PublicJourneyBase):
             if d["channel"]!="remote" and d.get("location_proof"):
                 raise ValidationError("Location proof is only accepted for remote admission.")
             j,new=create_journey(b,browser,d["request_id"],d["selections"],d["package_id"],d["quote_hash"],
-                current_customer(request,b.business_id,browser),d["channel"],claims)
+                current_customer(request,b.business_id,browser),d["channel"],claims,d["special_assistance"])
         except IntegrityError:
             fail("ACTIVE_JOURNEY_EXISTS","Concurrent or duplicate journey request.")
         return Response(payload(j,browser),status=201 if new else 200)
@@ -224,7 +225,7 @@ class StaffDecision(PublicJourneyBase):
         if not stage.ticket_id or stage.ticket.status not in ("HOLD","WAITING") or (stage.assigned_staff_id or stage.preferred_staff_id)!=p.from_staff_id:
             fail("STALE_PROPOSAL","Assignment or state changed.")
         if d["accept"]:
-            if not candidates(stage.offering,p.to_staff_id):
+            if not candidates(stage.offering,p.to_staff_id,stage.journey.special_assistance):
                 fail("STAFF_UNAVAILABLE","Replacement no longer available.")
             stage.assigned_staff_id=p.to_staff_id
             stage.save(update_fields=["assigned_staff"])
@@ -296,6 +297,10 @@ class ExceptionAction(PrivateQueueMixin,APIView):
             target=get_object_or_404(Counter.objects.select_for_update(),pk=d.get("counter_id"),business_id=ticket.business_id,branch_id=ticket.branch_id,is_active=True,is_open=True)
             if target.pk==ticket.counter_id or Ticket.objects.filter(counter=target,status__in=Ticket.COUNTER_OCCUPIED_STATUSES).exists() or not CounterService.objects.filter(counter=target,branch_service=ticket.branch_service,is_active=True).exists():
                 fail("COUNTER_UNAVAILABLE","Target counter is occupied or incompatible.")
+            from businesses.models import CounterProfile
+            dedicated=CounterProfile.objects.filter(counter=target,dedicated=True).exists()
+            if dedicated != bool(stage and stage.journey.special_assistance):
+                fail("COUNTER_UNAVAILABLE","Target counter is incompatible with the customer routing category.")
             if stage and (not stage.assigned_staff_id or not any(m.pk==stage.assigned_staff_id for m in working_staff(target,ticket.branch_service_id))):
                 fail("STAFF_CHANGE_CONSENT_REQUIRED","The same assigned staff must be eligible at the destination; otherwise request customer consent.")
             ticket.counter=target;ticket.called_at=timezone.now();ticket.save(update_fields=["counter","called_at"])
@@ -306,7 +311,7 @@ class ExceptionAction(PrivateQueueMixin,APIView):
                 fail("APPOINTMENT_ASSIGNMENT_RESERVED","Reserved staff changes require a separate reservation change.")
             current=stage.assigned_staff_id or stage.preferred_staff_id
             target=d.get("preferred_staff_id")
-            if not current or not target or target==current or not candidates(stage.offering,target):
+            if not current or not target or target==current or not candidates(stage.offering,target,stage.journey.special_assistance):
                 fail("STAFF_UNAVAILABLE","Choose an eligible replacement for an existing assignment.")
             if stage.staff_proposals.filter(state="PENDING").exists():
                 fail("PROPOSAL_EXISTS","A proposal already awaits customer decision.")

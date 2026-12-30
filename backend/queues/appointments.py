@@ -46,7 +46,9 @@ def reservations():
         appointment__journey__state__in=["COMPLETED","CANCELLED","ABANDONED"]).exclude(
         journey_stage__ticket__status__in=["COMPLETED","CANCELLED","NO_SHOW","EXPIRED","TERMINATED"])
 
-def planned_slots(branch,selections,start,package_id=None,exclude=None):
+def planned_slots(branch,selections,start,package_id=None,exclude=None,special_assistance=False):
+    if exclude is not None:
+        special_assistance=exclude.special_assistance
     p=policy(branch,existing=exclude is not None)
     now=timezone.now()
     if start<now+timedelta(minutes=p.lead_minutes) or start>now+timedelta(days=p.horizon_days):
@@ -84,7 +86,7 @@ def planned_slots(branch,selections,start,package_id=None,exclude=None):
             member=shift.membership
             if not member_allowed(member,branch) or not StaffQualification.objects.filter(membership=member,offering=o,is_active=True).exists():
                 continue
-            cp=CounterProfile.objects.filter(counter=shift.counter,dedicated=False).first()
+            cp=CounterProfile.objects.filter(counter=shift.counter,dedicated=special_assistance).first()
             if not cp: continue
             resources=list(shift.resources.all())
             from businesses.service_resources import resources_match
@@ -124,6 +126,8 @@ def planned_slots(branch,selections,start,package_id=None,exclude=None):
     # Assignment and slot are part of the quoted contract.
     plan={"price_snapshot":price,"stages":[{"branch_service_id":r[0].pk,"staff_id":r[1].membership_id,
         "starts_at":r[3].isoformat(),"ends_at":r[4].isoformat(),"counter_id":r[1].counter_id} for r in rows]}
+    if special_assistance:
+        plan["special_assistance"]=True
     return p,rows,plan
 
 def reservation_quote_hash(plan, rows):
@@ -133,7 +137,7 @@ def reservation_quote_hash(plan, rows):
     return digest({"plan":plan,"allocations":allocations})
 
 def payload(a):
-    return {"id":a.pk,"token":str(a.token),"branch_id":a.branch_id,"state":a.state,
+    return {"id":a.pk,"token":str(a.token),"branch_id":a.branch_id,"state":a.state,"special_assistance":a.special_assistance,
         "starts_at":a.starts_at.isoformat(),"ends_at":a.ends_at.isoformat(),"revision":a.revision,
         "price_snapshot":a.price_snapshot,"journey_token":str(a.journey.tracking_token) if a.journey_id else None,
         "stages":[{"position":r.position,"branch_service_id":r.offering_id,"service":r.offering.service.name,
@@ -151,18 +155,18 @@ def reserve(branch,browser,customer,d):
     branch=Branch.objects.select_related("business").get(pk=branch.pk)
     if customer.business_id != branch.business_id:
         raise PermissionDenied("Customer identity is outside this business.")
-    fingerprint=digest(d)
+    fingerprint=digest({k:v for k,v in d.items() if k!="special_assistance" or v})
     old=Appointment.objects.filter(request_id=d["request_id"]).first()
     if old:
         if old.browser_session_id!=browser or old.customer_id!=customer.pk or old.branch_id!=branch.pk or old.fingerprint!=fingerprint:
             fail("REQUEST_ID_CONFLICT","Request identifier already used.")
         return old,False
-    p,rows,plan=planned_slots(branch,d["selections"],d["starts_at"],d.get("package_id"))
+    p,rows,plan=planned_slots(branch,d["selections"],d["starts_at"],d.get("package_id"),special_assistance=d.get("special_assistance",False))
     if reservation_quote_hash(plan,rows)!=d["quote_hash"]: fail("QUOTE_CHANGED","Review the updated reservation quote.")
     if Appointment.objects.filter(customer=customer,state="RESERVED",starts_at__lt=rows[-1][4],ends_at__gt=rows[0][3]).exists():
         fail("CUSTOMER_OVERLAP","You already have a reservation during this interval.")
     a=Appointment.objects.create(branch=branch,customer=customer,browser_session_id=browser,request_id=d["request_id"],
-        fingerprint=fingerprint,starts_at=rows[0][3],ends_at=rows[-1][4],late_minutes=p.late_minutes,price_snapshot=plan["price_snapshot"])
+        fingerprint=fingerprint,special_assistance=d.get("special_assistance",False),starts_at=rows[0][3],ends_at=rows[-1][4],late_minutes=p.late_minutes,price_snapshot=plan["price_snapshot"])
     write_stages(a,rows);event(a,"RESERVED")
     return a,True
 
@@ -203,12 +207,14 @@ def check_in(a):
         from businesses.service_resources import resources_match
         if not resources_match(r.shift.counter, r.offering_id, list(r.shift.resources.all())):
             fail("RESERVATION_CONFLICT","Reserved resources are no longer available.")
+        if not CounterProfile.objects.filter(counter=r.shift.counter,dedicated=a.special_assistance).exists():
+            fail("RESERVATION_CONFLICT","Reserved counter routing category has changed.")
         if not CounterService.objects.filter(counter=r.shift.counter,branch_service=r.offering,is_active=True).exists():
             fail("RESERVATION_CONFLICT","Reserved counter is no longer compatible.")
     from .payments import create_payment
     import uuid
     j=CustomerJourney.objects.create(business=a.branch.business,branch=a.branch,browser_session_id=a.browser_session_id,
-        request_id=uuid.uuid4(),fingerprint=digest({"appointment":a.pk}),customer=a.customer,price_snapshot=a.price_snapshot)
+        request_id=uuid.uuid4(),fingerprint=digest({"appointment":a.pk}),customer=a.customer,price_snapshot=a.price_snapshot,special_assistance=a.special_assistance)
     for r in rows:
         st=JourneyStage.objects.create(journey=j,position=r.position,offering=r.offering,preferred_staff=r.shift.membership,
             assigned_staff=r.shift.membership,price=r.price,duration_minutes=int((r.ends_at-r.starts_at).total_seconds()/60))

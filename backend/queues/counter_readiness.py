@@ -12,7 +12,7 @@ from django.db.models import Count
 
 from rest_framework.exceptions import ValidationError
 
-from businesses.models import Counter
+from businesses.models import Counter, CounterProfile
 from queues.models import Ticket
 
 from queues.services import (
@@ -98,6 +98,7 @@ def get_counter_readiness(*, business_id, branch_id, actor=None):
             queue_date=today_dhaka(),status="WAITING",journey_stage__isnull=False).select_related("branch_service"))
         counter_objects = {c.pk:c for c in Counter.objects.filter(business_id=business_id,branch_id=branch_id).select_related("branch")}
 
+    dedicated_ids=set(CounterProfile.objects.filter(counter_id__in=[c["id"] for c in counters],dedicated=True).values_list("counter_id",flat=True))
     result = {}
 
     for counter in counters:
@@ -111,7 +112,12 @@ def get_counter_readiness(*, business_id, branch_id, actor=None):
             for offering_id in assigned
         )
 
-        if managed and managed_waiting:
+        if counter_id in dedicated_ids:
+            waiting=0
+            if managed:
+                from .journey_domain import routing_operator
+                waiting=sum(routing_operator(counter_objects[counter_id],t,actor,enforce_actor=actor is not None)[0] for t in managed_waiting if t.branch_service_id in assigned)
+        elif managed and managed_waiting:
             from .journey_domain import routing_operator
             relevant=[t for t in managed_waiting if t.branch_service_id in assigned]
             waiting -= len(relevant)

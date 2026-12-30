@@ -29,6 +29,7 @@ class PolicyInput(StrictSerializer):
     late_minutes=serializers.IntegerField(min_value=0,max_value=60)
 
 class QuoteInput(StrictSerializer):
+    special_assistance=serializers.BooleanField(required=False)
     selections=Selection(many=True,min_length=1,max_length=10)
     starts_at=serializers.DateTimeField()
     package_id=serializers.IntegerField(min_value=1,allow_null=True,required=False,default=None)
@@ -106,7 +107,7 @@ class AppointmentPublicQuote(PublicJourneyBase):
         customer=current_customer(request,b.business_id,browser_id(request))
         lock_queue_configuration(b.business_id)
         d=parse(QuoteInput,request)
-        _,rows,plan=planned_slots(b,d["selections"],d["starts_at"],d["package_id"])
+        _,rows,plan=planned_slots(b,d["selections"],d["starts_at"],d["package_id"],special_assistance=d.get("special_assistance",False))
         if customer is not None and Appointment.objects.filter(
                 customer=customer,state="RESERVED",starts_at__lt=rows[-1][4],
                 ends_at__gt=rows[0][3]).exists():
@@ -114,6 +115,7 @@ class AppointmentPublicQuote(PublicJourneyBase):
         return Response({**plan,"quote_hash":reservation_quote_hash(plan,rows),"advisory":True})
 
 class SlotSearchInput(StrictSerializer):
+    special_assistance=serializers.BooleanField(required=False)
     selections=Selection(many=True,min_length=1,max_length=10)
     day=serializers.DateField()
     cursor=serializers.IntegerField(min_value=0,max_value=1439,default=0)
@@ -157,7 +159,7 @@ class AppointmentSlots(PublicJourneyBase):
                 or start.replace(fold=1).utcoffset()!=start.utcoffset()):
                 continue
             try:
-                _,rows,plan=planned_slots(b,d["selections"],start,d["package_id"])
+                _,rows,plan=planned_slots(b,d["selections"],start,d["package_id"],special_assistance=d.get("special_assistance",False))
             except QueueConflict as exc:
                 if exc.get_codes() in ("BOOKING_WINDOW","OUTSIDE_SCHEDULE","SLOT_UNAVAILABLE","PACKAGE_UNAVAILABLE"):
                     continue
@@ -349,13 +351,19 @@ class AppointmentCapability(PublicJourneyBase):
         tz=ZoneInfo(policy_for(b)[1].get("timezone") or "Asia/Dhaka")
         now=timezone.localtime(timezone.now(),tz)
         # Advance booking is independent of today's queue capacity or hours.
-        mappings=eligible_counter_mappings(branch_id=b.pk,business_id=b.business_id).filter(
-            counter__counterprofile__dedicated=False)
+        all_mappings=eligible_counter_mappings(branch_id=b.pk,business_id=b.business_id)
+        mappings=all_mappings.filter(counter__counterprofile__dedicated=False)
         offerings=BranchService.objects.filter(branch=b,is_active=True,service__is_active=True,
             service__business_id=b.business_id).filter(Exists(mappings.filter(branch_service_id=OuterRef("pk"))))
         services=[{"id":o.pk,"branch_service_id":o.pk,"service_id":o.service_id,"name":o.service.name,
             "description":o.service.description,"token_prefix":o.token_prefix}
             for o in offerings.select_related("service").order_by("pk")] if admission_allowed(b) else []
+        special_offerings=BranchService.objects.filter(branch=b,is_active=True,service__is_active=True,
+            service__business_id=b.business_id).filter(Exists(all_mappings.filter(
+                counter__counterprofile__dedicated=True,branch_service_id=OuterRef("pk"))))
+        special_services=[{"id":o.pk,"branch_service_id":o.pk,"service_id":o.service_id,"name":o.service.name,
+            "description":o.service.description,"token_prefix":o.token_prefix}
+            for o in special_offerings.select_related("service").order_by("pk")] if admission_allowed(b) else []
         return Response({"enabled":True,"verification_available":configured(),"policy":policy_data(p),
-            "timezone":str(tz),"services":services,"min_day":str(now.date()),
+            "timezone":str(tz),"services":services,"special_services":special_services,"min_day":str(now.date()),
             "max_day":str((now+timedelta(days=p.horizon_days)).date())})

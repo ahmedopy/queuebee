@@ -31,18 +31,17 @@ def waiting_tickets(business_id):
     )
 
 
-def eligible_mapping_exists(business_id):
+def eligible_mapping_exists(business_id,special_assistance=False):
 
-    return Exists(
-        eligible_counter_mappings(
+    mappings=eligible_counter_mappings(
             branch_id=OuterRef("branch_id"),
             business_id=business_id,
         ).filter(
             branch_service_id=OuterRef(
                 "branch_service_id"
             ),
-        ).exclude(counter__counterprofile__dedicated=True)
-    )
+        )
+    return Exists(mappings.filter(counter__counterprofile__dedicated=True) if special_assistance else mappings.exclude(counter__counterprofile__dedicated=True))
 
 
 def serviceable_waiting_offerings(business_id):
@@ -55,7 +54,7 @@ def serviceable_waiting_offerings(business_id):
     """
 
     return ProtectedOfferings(
-        waiting_tickets(business_id)
+        waiting_tickets(business_id).exclude(journey_stage__journey__special_assistance=True)
         .filter(
             eligible_mapping_exists(business_id)
         )
@@ -65,20 +64,23 @@ def serviceable_waiting_offerings(business_id):
         )
         .distinct(),
         protected_reservations(business_id),
+        set(waiting_tickets(business_id).filter(journey_stage__journey__special_assistance=True).filter(eligible_mapping_exists(business_id,True)).values_list("branch_service_id",flat=True)),
     )
 
 
 class ProtectedOfferings(set):
-    def __init__(self, offerings, reservations):
+    def __init__(self, offerings, reservations, special=()):
         super().__init__(offerings)
         self.reservations = reservations
+        self.special = set(special)
 
 
 def protected_reservations(business_id):
     from queues.appointments import reservations
     from django.utils import timezone
+    from django.db.models import F
     return set(reservations().filter(appointment__branch__business_id=business_id, ends_at__gt=timezone.now(),
-        shift__counter__is_active=True).filter(Exists(CounterService.objects.filter(
+        shift__counter__is_active=True,shift__counter__counterprofile__dedicated=F("appointment__special_assistance")).filter(Exists(CounterService.objects.filter(
         counter_id=OuterRef("shift__counter_id"), branch_service_id=OuterRef("offering_id"), is_active=True)))
         .values_list("pk", flat=True))
 
@@ -98,11 +100,14 @@ def ensure_waiting_customers_protected(
     before_reservations = getattr(previously_serviceable, "reservations", set())
     if before_reservations - protected_reservations(business_id):
         fail("RESERVED_CAPACITY_PROTECTED", "Resolve affected appointment reservations before changing this counter or mapping.")
+    special=getattr(previously_serviceable,"special",set())
+    if special and waiting_tickets(business_id).filter(journey_stage__journey__special_assistance=True,branch_service_id__in=special).filter(~eligible_mapping_exists(business_id,True)).exists():
+        fail("WAITING_CUSTOMERS_PROTECTED","Special-assistance customers are still waiting. Keep an eligible dedicated counter for their service.")
     if not previously_serviceable:
         return
 
     stranded = (
-        waiting_tickets(business_id)
+        waiting_tickets(business_id).exclude(journey_stage__journey__special_assistance=True)
         .filter(
             branch_service_id__in=(
                 previously_serviceable

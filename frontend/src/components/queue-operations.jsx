@@ -66,6 +66,7 @@ function TicketDetail({
         <Panel title="Current ticket">
           {[
             ['Service', ticketService(ticket)],
+            ...(ticket.special_assistance ? [['Routing', 'Special assistance']] : []),
             ['Branch', branch.name],
             ['Counter', counter?.label || (ticket.counter_number ? `Counter ${ticket.counter_number}` : 'Not assigned')],
             ['Assigned operator', ticket.assigned_staff_id ? `Staff ${ticket.assigned_staff_id}` : 'Not assigned / unavailable'],

@@ -60,6 +60,11 @@ class WorkspaceTicketSerializer(TicketSerializer):
     journey_id = serializers.SerializerMethodField()
     assigned_staff_id = serializers.SerializerMethodField()
     advanced_operations = serializers.SerializerMethodField()
+    special_assistance = serializers.SerializerMethodField()
+
+    def get_special_assistance(self, obj):
+        stage = getattr(obj,"journey_stage",None)
+        return bool(stage and stage.journey.special_assistance)
 
     def get_journey_id(self, obj):
         stage = getattr(obj,"journey_stage",None)
@@ -94,7 +99,7 @@ class WorkspaceTicketSerializer(TicketSerializer):
         fields = TicketSerializer.Meta.fields + (
             "branch",
             "counter",
-            "local_date", "journey_id", "assigned_staff_id", "advanced_operations",
+            "local_date", "journey_id", "assigned_staff_id", "advanced_operations", "special_assistance",
         )
 
         read_only_fields = fields

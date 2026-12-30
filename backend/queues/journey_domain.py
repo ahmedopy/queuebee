@@ -62,21 +62,21 @@ def working_staff(counter, offering_id):
         result.append(member)
     return result
 
-def candidates(offering, preferred_id=None):
+def candidates(offering, preferred_id=None, special_assistance=False):
     counters = Counter.objects.filter(branch=offering.branch, business_id=offering.branch.business_id,
         is_active=True,is_open=True,counter_services__branch_service=offering,counter_services__is_active=True).order_by("pk")
     pairs = []
     for counter in counters:
         profile=CounterProfile.objects.filter(counter=counter).first()
-        if not profile or profile.dedicated:
+        if not profile or profile.dedicated != special_assistance:
             continue
         for member in working_staff(counter, offering.pk):
             if preferred_id is None or member.pk == preferred_id:
                 pairs.append((counter,member))
     return pairs
 
-def best_fit(offering, preferred_id=None):
-    pairs=candidates(offering,preferred_id)
+def best_fit(offering, preferred_id=None, special_assistance=False):
+    pairs=candidates(offering,preferred_id,special_assistance)
     if not pairs:
         return None
     scores=[]
@@ -91,7 +91,7 @@ def best_fit(offering, preferred_id=None):
         if profile.queue_mode=="SHARED":
             compatible=StaffQualification.objects.filter(membership=member,is_active=True,offering__counter_services__counter=counter,offering__counter_services__is_active=True).values("offering_id")
             shared=JourneyStage.objects.filter(offering_id__in=compatible,ticket__status="WAITING",
-                assigned_staff__isnull=True,preferred_staff__isnull=True,routing_mode="SHARED").count()
+                assigned_staff__isnull=True,preferred_staff__isnull=True,routing_mode="SHARED",journey__special_assistance=special_assistance).count()
         # Workload is primary. No priority queue or arbitrary skipping of FIFO.
         scores.append(((count+int(occupied)+shared,unknown,known_minutes,member.pk,counter.pk),counter,member))
     _,counter,member=min(scores,key=lambda row:row[0])
@@ -121,7 +121,7 @@ def routing_operator(counter, ticket, actor=None, enforce_actor=False):
         return (False,None)
     fixed = stage.assigned_staff_id or stage.preferred_staff_id
     profile=CounterProfile.objects.filter(counter=counter).first()
-    if not profile or profile.dedicated or (not fixed and stage.routing_mode=="SHARED" and profile.queue_mode!="SHARED"):
+    if not profile or profile.dedicated != stage.journey.special_assistance or (not fixed and stage.routing_mode=="SHARED" and profile.queue_mode!="SHARED"):
         return (False,None)
     for member in working_staff(counter, ticket.branch_service_id):
         if (fixed is None or member.pk == fixed) and (not enforce_actor or actor_can_operate(actor, member, counter.branch)):
@@ -182,7 +182,7 @@ def get_offering(branch,pk):
 def money(value):
     return str(value.quantize(Decimal(".01"),rounding=ROUND_HALF_UP))
 
-def build_quote(branch, selections, package_id=None, customer=None, channel="walkin"):
+def build_quote(branch, selections, package_id=None, customer=None, channel="walkin", special_assistance=False):
     vals,_=policy_for(branch)
     features=vals.get("features")
     if package_id:
@@ -207,8 +207,8 @@ def build_quote(branch, selections, package_id=None, customer=None, channel="wal
         staff=item.get("preferred_staff_id")
         if staff and features is not None and "Preferred staff" not in features:
             fail("FEATURE_DISABLED","Preferred staff selection is disabled.")
-        if not candidates(offering,staff):
-            fail("STAFF_UNAVAILABLE","No eligible working staff for a selected service.")
+        if not candidates(offering,staff,special_assistance):
+            fail("STAFF_UNAVAILABLE","No eligible dedicated staff for a selected service. Please ask reception." if special_assistance else "No eligible working staff for a selected service.")
         profile=branch_profile_data(offering)["effective"]
         if profile["price"] is None:
             fail("PRICE_UNCONFIGURED","Price must be configured before joining a managed journey.")
@@ -225,6 +225,8 @@ def build_quote(branch, selections, package_id=None, customer=None, channel="wal
     price={"currency":"BDT","subtotal":money(total),"discount":money(discount),"total":money(total-discount-bonus),
         "bonus":money(bonus),"package_id":package_id,"payment_timing":vals.get("payment"),
         "stages":[{"branch_service_id":o.pk,"price":money(p),"duration_minutes":d} for o,_,p,d in rows]}
+    if special_assistance:
+        price["special_assistance"]=True
     if channel=="remote":
         from .remote_admission import remote_policy
         price["remote_policy"]=remote_policy(branch)
@@ -248,7 +250,7 @@ def activate(stage):
     if JourneyPayment.objects.filter(journey=j,timing="before",state="DUE").exists():
         fail("PAYMENT_REQUIRED","Confirmed payment must be recorded before service.")
     check_admission(stage.offering)
-    pair=best_fit(stage.offering,stage.assigned_staff_id or stage.preferred_staff_id)
+    pair=best_fit(stage.offering,stage.assigned_staff_id or stage.preferred_staff_id,j.special_assistance)
     if pair is None:
         fail("STAFF_UNAVAILABLE","No eligible working staff for the next stage.")
     counter,member=pair
@@ -267,9 +269,9 @@ def activate(stage):
     return ticket
 
 @transaction.atomic
-def create_journey(branch,browser,request_id,selections,package_id,expected_quote,customer=None,channel="walkin",location_claims=None):
+def create_journey(branch,browser,request_id,selections,package_id,expected_quote,customer=None,channel="walkin",location_claims=None,special_assistance=False):
     lock_queue_configuration(branch.business_id)
-    fingerprint=digest({"selections":selections,"package_id":package_id,"quote":expected_quote,**({"channel":channel} if channel!="walkin" else {})})
+    fingerprint=digest({"selections":selections,"package_id":package_id,"quote":expected_quote,**({"channel":channel} if channel!="walkin" else {}),**({"special_assistance":True} if special_assistance else {})})
     old=CustomerJourney.objects.filter(request_id=request_id).first()
     if old:
         if old.branch_id!=branch.pk or old.browser_session_id!=browser or old.fingerprint!=fingerprint:
@@ -279,14 +281,14 @@ def create_journey(branch,browser,request_id,selections,package_id,expected_quot
         fail("ACTIVE_JOURNEY_EXISTS","This browser already has an open journey.")
     if customer and customer.business_id!=branch.business_id:
         raise ValidationError("Invalid verified customer.")
-    rows,price=build_quote(branch,selections,package_id,customer,channel)
+    rows,price=build_quote(branch,selections,package_id,customer,channel,special_assistance)
     if digest(price)!=expected_quote:
         fail("QUOTE_CHANGED","Review the updated quote before joining.")
     from .payments import available as enabled, create_payment
     if price["payment_timing"]=="before" and not enabled():
         fail("PAYMENT_NOT_AVAILABLE","Before-service payment integration is not enabled.")
     j=CustomerJourney.objects.create(business=branch.business,branch=branch,browser_session_id=browser,request_id=request_id,
-        fingerprint=fingerprint,price_snapshot=price,customer=customer,admission_channel=channel)
+        fingerprint=fingerprint,price_snapshot=price,customer=customer,admission_channel=channel,special_assistance=special_assistance)
     if channel=="remote":
         from .remote_admission import admit_remote
         admit_remote(j,location_claims,price["remote_policy"])
@@ -348,7 +350,7 @@ def payload(journey, browser=None):
     return {"payment":payment_data(journey),"transfer_proposals":public_transfers(journey) if browser==journey.browser_session_id else [],
         "tracking_token":str(journey.tracking_token),"state":journey.state,"blocked_reason":journey.blocked_reason,
         "branch_id":journey.branch_id,"stages":rows,"price_snapshot":journey.price_snapshot,
-        "admission_channel":journey.admission_channel,"arrival_deadline":journey.arrival_deadline.isoformat() if journey.arrival_deadline else None,
+        "special_assistance":journey.special_assistance,"admission_channel":journey.admission_channel,"arrival_deadline":journey.arrival_deadline.isoformat() if journey.arrival_deadline else None,
         "arrived_at":journey.arrived_at.isoformat() if journey.arrived_at else None,
         "can_manage":browser==journey.browser_session_id}
 
@@ -364,7 +366,7 @@ def position_estimate(ticket):
     from .remote_admission import can_call
     if stage and not can_call(stage):
         return {"number_ahead":None,"estimated_wait_minutes":None}
-    pairs=candidates(ticket.branch_service,fixed)
+    pairs=candidates(ticket.branch_service,fixed,stage.journey.special_assistance if stage else False)
     if stage and not fixed and stage.routing_mode=="SHARED":
         pairs=[(c,m) for c,m in pairs if CounterProfile.objects.get(counter=c).queue_mode=="SHARED"]
     if not pairs:
@@ -386,6 +388,8 @@ def position_estimate(ticket):
                 continue
             st=JourneyStage.objects.filter(ticket=other).first()
             if st:
+                if st.journey.special_assistance != CounterProfile.objects.get(counter=counter).dedicated:
+                    continue
                 if not can_call(st):
                     continue
                 if not (st.assigned_staff_id or st.preferred_staff_id) and st.routing_mode=="SHARED" and CounterProfile.objects.get(counter=counter).queue_mode!="SHARED":
@@ -394,6 +398,8 @@ def position_estimate(ticket):
                     continue
                 if not any(m.pk==member.pk for m in working_staff(counter,other.branch_service_id)):
                     continue
+            if not st and CounterProfile.objects.get(counter=counter).dedicated:
+                continue
             duration=st.duration_minutes if st else branch_profile_data(other.branch_service)["effective"]["duration_minutes"]
             if duration is None:
                 known=False

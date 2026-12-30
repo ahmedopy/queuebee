@@ -62,6 +62,7 @@ export default function PublicJoin() {
     branch = params.branchSlug,
     [selected, setSelected] = useState(null),
     [visitMode, setVisitMode] = useState(null),
+    [assistance, setAssistance] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(null);
   const { data, loading, error: loadError, refresh } = useLive(() => api(`/public/${b}/${branch}/services/`), [b, branch], 15000);
@@ -70,8 +71,11 @@ export default function PublicJoin() {
     ()=>api(`/public/${b}/${branch}/appointment-capability/`),[b,branch],30000);
   const visitType = managed && appointmentCapability?.enabled && visitMode?.scope === `${b}/${branch}` && visitMode?.type === 'appointment' ? 'appointment' : 'queue';
   const queueServices = Array.isArray(data) ? data : Array.isArray(data?.services) ? data.services : listResults(data);
-  const services = visitType === 'appointment' ? (appointmentCapability?.services || []) : queueServices;
   const scope = `${b}/${branch}`;
+  const specialAssistance=managed&&assistance===scope;
+  const services = visitType === 'appointment'
+    ? (specialAssistance?appointmentCapability?.special_services:appointmentCapability?.services)||[]
+    : specialAssistance?(data?.special_services||[]):queueServices;
   function changeVisitType(type) {
     setVisitMode({scope,type});
     setSelected(null);
@@ -130,7 +134,7 @@ export default function PublicJoin() {
       setBusy(false);
     }
   }
-  const countersClosed = data?.counters_open === false || data?.has_open_counters === false || data?.all_counters_closed === true;
+  const countersClosed = specialAssistance ? data?.special_counters_open===false : data?.counters_open === false || data?.has_open_counters === false || data?.all_counters_closed === true;
   return (
     <div lang={language} className={`public-body ${styles.surface}`}>
       <header className="public-topbar">
@@ -156,6 +160,11 @@ export default function PublicJoin() {
           <label className={styles.choice}><input type="radio" name="public-visit-type" checked={visitType==='queue'} onChange={()=>changeVisitType('queue')}/>{t('Join the queue now')}</label>
           <label className={styles.choice}><input type="radio" name="public-visit-type" checked={visitType==='appointment'} onChange={()=>changeVisitType('appointment')}/>{t('Book an appointment')}</label>
         </fieldset>}
+        {managed && (data?.special_routing_available || specialAssistance) && <fieldset className={styles.staffPreference} disabled={busy}>
+          <legend>{t('Special assistance')}</legend>
+          <label className={styles.choice}><input type="checkbox" checked={specialAssistance} onChange={e=>{setAssistance(e.target.checked?scope:null);setSelected(null);setError(null);}}/>{t('I require special assistance (elderly, pregnant, disability or other eligible needs)')}</label>
+          <p className={styles.muted}>{t('Dedicated counters will be used for your visit if available.')}</p>
+        </fieldset>}
         {visitType==='queue' && countersClosed && (
           <Notice tone="warning">
             {t("Counters currently closed. You can still join an open service queue; staff will need to open a counter before calling tickets.")}
@@ -176,7 +185,7 @@ export default function PublicJoin() {
             <EmptyState
               icon={Clock3}
               title={t(visitType==='appointment'?"Appointments are not available.":"Check-in is unavailable")}
-              description={t(visitType==='appointment'?"No services are available for advance booking.":"This branch has no active services right now, or its queue is not accepting new tickets. Please ask reception for assistance.")}
+              description={t(specialAssistance?"No dedicated-counter services are available. Please ask reception for assistance.":visitType==='appointment'?"No services are available for advance booking.":"This branch has no active services right now, or its queue is not accepting new tickets. Please ask reception for assistance.")}
             />
           </Panel>
         ) : (
@@ -231,7 +240,7 @@ export default function PublicJoin() {
                     ))}
                   </ul>
                 ) : <p className={styles.muted}>{t("Select at least one service.")}</p>}
-                {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${visitType}:${selectedIds.join(",")}`} visitType={visitType} appointmentCapability={appointmentCapability} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
+                {managed && !missingSelection && !loading && !loadError && <ManagedJourneyJoin key={`${scope}:${visitType}:${specialAssistance}:${selectedIds.join(",")}`} specialAssistance={specialAssistance} visitType={visitType} appointmentCapability={appointmentCapability} base={`/public/${b}/${branch}`} services={selectedIds.map(id=>chosenServices.find(service=>String(service.id)===id)).filter(Boolean)} busy={busy} setBusy={setBusy} requestId={generateRequestId} />}
                 {!managed && <>{chosen && <p className={styles.muted}>{t("Confirm to receive your unique ticket number.")}</p>}
                 <Button
                   icon={Ticket}

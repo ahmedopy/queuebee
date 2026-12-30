@@ -14,9 +14,9 @@ from .remote_admission import branch_coords,coords,km_between
 from .models import Ticket,JourneyStage
 from .services import today_dhaka
 
-def first_wait(offering):
+def first_wait(offering,special_assistance=False):
     estimates=[]
-    for counter,member in candidates(offering):
+    for counter,member in candidates(offering,special_assistance=special_assistance):
         if Ticket.objects.filter(counter=counter,status__in=Ticket.COUNTER_OCCUPIED_STATUSES).exists():
             continue
         tickets=Ticket.objects.filter(branch=offering.branch,queue_date=today_dhaka(),status="WAITING",
@@ -41,6 +41,7 @@ class Location(StrictSerializer):
     longitude=serializers.FloatField(min_value=-180,max_value=180)
 
 class RecommendationsInput(StrictSerializer):
+    special_assistance=serializers.BooleanField(required=False,default=False)
     branch_service_ids=serializers.ListField(child=serializers.IntegerField(min_value=1),min_length=1,max_length=10)
     location=Location(required=False)
     include_travel=serializers.BooleanField(default=False)
@@ -72,14 +73,14 @@ class BranchRecommendations(PublicJourneyBase):
             try:
                 for service in services:
                     o=BranchService.objects.filter(branch=b,service_id=service,service__business_id=b.business_id,is_active=True,service__is_active=True).select_related("service","branch__business").first()
-                    if o is None or not candidates(o):
+                    if o is None or not candidates(o,special_assistance=d["special_assistance"]):
                         break
                     check_admission(o);offerings.append(o)
             except APIException:
                 continue
             if len(offerings)!=len(services):
                 continue
-            wait=first_wait(offerings[0])
+            wait=first_wait(offerings[0],d["special_assistance"])
             destination=branch_coords(b)
             distance=round(km_between(origin,destination),2) if origin and destination else None
             travel=None

@@ -41,7 +41,7 @@ def transfer_snapshot(j, target):
         if offering is None:
             fail("SERVICE_UNAVAILABLE","Destination does not offer all remaining services.")
         check_admission(offering)
-        if not candidates(offering):
+        if not candidates(offering,special_assistance=j.special_assistance):
             fail("STAFF_UNAVAILABLE","No eligible working staff at the destination.")
         profile=branch_profile_data(offering)["effective"]
         if profile["price"] is None or str(profile["price"])!=money(stage.price) or profile["duration_minutes"]!=stage.duration_minutes:

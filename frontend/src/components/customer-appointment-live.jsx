@@ -7,17 +7,17 @@ import {Button,Field,ErrorNotice,Notice} from '@/components/ui';
 import CustomerIdentityLive from './customer-identity-live';
 import styles from './customer-journey.module.css';
 
-export default function CustomerAppointmentLive({base,capability,selections,packageId,requestId,disabled,setBusy,valid}){
+export default function CustomerAppointmentLive({base,capability,selections,packageId,requestId,disabled,setBusy,valid,specialAssistance=false}){
  const router=useRouter(),{t,language}=useCustomerLanguage();
  const [start,setStart]=useState(''),[slotStart,setSlotStart]=useState(null),[day,setDay]=useState(''),[slots,setSlots]=useState(null),[quote,setQuote]=useState(null),[error,setError]=useState(null);
  const [identityRevision,setIdentityRevision]=useState(0);
  if(!capability?.enabled)return <Notice tone="warning">{t('Appointments are not available.')}</Notice>;
  const dayValid=day&&day>=capability.min_day&&day<=capability.max_day;
- const request=start?{starts_at:slotStart||new Date(start).toISOString(),selections,package_id:packageId||null}:null;
- const searchKey=JSON.stringify({base,day,selections,packageId}),currentSlots=slots?.key===searchKey?slots:null;
+ const request=start?{starts_at:slotStart||new Date(start).toISOString(),selections,package_id:packageId||null,...(specialAssistance?{special_assistance:true}:{})}:null;
+ const searchKey=JSON.stringify({base,day,selections,packageId,specialAssistance}),currentSlots=slots?.key===searchKey?slots:null;
  const key=JSON.stringify({base,day,request}),confirmed=quote?.key===key?quote:null;
  const branchTime=value=>new Date(value).toLocaleString(language==='bn'?'bn-BD':'en-BD',{timeZone:capability.timezone});
- async function discover(cursor=0){if(disabled||!valid||!dayValid)return;setBusy(true);setError(null);setSlots(null);try{const r=await api(`${base}/appointment-slots/`,{method:'POST',data:{day,cursor,selections,package_id:packageId||null}});setSlots({...r,key:searchKey});}catch(e){setError(e);}finally{setBusy(false);}}
+ async function discover(cursor=0){if(disabled||!valid||!dayValid)return;setBusy(true);setError(null);setSlots(null);try{const r=await api(`${base}/appointment-slots/`,{method:'POST',data:{day,cursor,selections,package_id:packageId||null,...(specialAssistance?{special_assistance:true}:{})}});setSlots({...r,key:searchKey});}catch(e){setError(e);}finally{setBusy(false);}}
  function chooseSlot(value){const d=new Date(value);setStart(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));setSlotStart(value);setQuote(null);setError(null);}
  async function review(){if(disabled||!valid||!request)return;setBusy(true);setError(null);setQuote(null);try{const q=await api(`${base}/appointment-quote/`,{method:'POST',data:request});setQuote({...q,key});}catch(e){setError(e);}finally{setBusy(false);}}
  async function book(verified){if(disabled||!confirmed||!valid||!verified||!capability.verification_available)return;setBusy(true);setError(null);

@@ -196,6 +196,7 @@ class CustomerJourney(models.Model):
     tracking_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     fingerprint = models.CharField(max_length=64)
     customer = models.ForeignKey("VerifiedCustomer", on_delete=models.PROTECT, null=True, blank=True, related_name="journeys")
+    special_assistance = models.BooleanField(default=False)
     admission_channel = models.CharField(max_length=8, default="walkin", choices=(("walkin","Walk in"),("remote","Remote")))
     arrival_deadline = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
@@ -324,6 +325,7 @@ class AppointmentPolicy(models.Model):
 
 
 class Appointment(models.Model):
+    special_assistance = models.BooleanField(default=False)
     branch = models.ForeignKey("businesses.Branch", on_delete=models.PROTECT)
     customer = models.ForeignKey(VerifiedCustomer, on_delete=models.PROTECT)
     browser_session_id = models.UUIDField()

@@ -66,10 +66,12 @@ class PublicServices(APIView):
         require_active_subscription(branch.business)
         from businesses.configuration_views import snapshot
         brand = snapshot(branch.business_id)[1]
-        eligible_mappings = eligible_counter_mappings(
+        all_mappings = eligible_counter_mappings(
             branch_id=branch.id,
             business_id=branch.business_id,
-        ).exclude(counter__counterprofile__dedicated=True)
+        )
+        eligible_mappings=all_mappings.exclude(counter__counterprofile__dedicated=True)
+        special_mappings=all_mappings.filter(counter__counterprofile__dedicated=True)
         managed = getattr(settings, "QUEUEBEE_ENABLE_MANAGED_JOURNEYS", False) and CounterProfile.objects.filter(
             counter__branch=branch,counter__business=branch.business,counter__is_active=True).exists()
 
@@ -113,6 +115,14 @@ class PublicServices(APIView):
             if not admission_policy_conflict(item)
         ]
 
+        special_services=[]
+        if managed and admission_allowed(branch):
+            special_offerings=BranchService.objects.select_related("service").filter(
+                branch=branch,is_active=True,service__is_active=True,service__business_id=branch.business_id
+            ).filter(Exists(special_mappings.filter(branch_service_id=OuterRef("pk")))).order_by("pk")
+            special_services=[{"id":o.pk,"branch_service_id":o.pk,"service_id":o.service_id,
+                "name":o.service.name,"description":o.service.description,"token_prefix":o.token_prefix}
+                for o in special_offerings if not admission_policy_conflict(o)]
         counters_open = eligible_mappings.filter(
             branch_service_id__in=[
                 item["id"] for item in services
@@ -135,6 +145,9 @@ class PublicServices(APIView):
                 "slug": branch.slug,
             },
             "services": services,
+            "special_routing_available": bool(managed and special_mappings.exists()),
+            "special_services": special_services,
+            "special_counters_open": special_mappings.filter(counter__is_open=True,branch_service_id__in=[o["id"] for o in special_services]).exists(),
             "counters_open": counters_open,
             "managed_journeys": managed,
         })

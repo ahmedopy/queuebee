@@ -111,7 +111,7 @@ class QueueActionOptions(PrivateQueueMixin,APIView):
         if not stage or t.status not in ("WAITING","HOLD"):
             return Response({"staff":[],"branches":[]})
         fixed=stage.assigned_staff_id or stage.preferred_staff_id
-        members={m.pk:{"id":m.pk,"name":m.user.first_name.strip() or f"Staff {m.pk}"} for _,m in candidates(stage.offering) if m.pk!=fixed}
+        members={m.pk:{"id":m.pk,"name":m.user.first_name.strip() or f"Staff {m.pk}"} for _,m in candidates(stage.offering,special_assistance=stage.journey.special_assistance) if m.pk!=fixed}
         options=[]
         for target in Branch.objects.filter(business_id=access.business_id,is_active=True).exclude(pk=t.branch_id).order_by("pk")[:100]:
             if not can_access_branch(access,target.pk):

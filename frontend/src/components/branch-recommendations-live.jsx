@@ -6,13 +6,13 @@ import {Button,ErrorNotice,Field,Notice} from '@/components/ui';
 import {useCustomerLanguage} from '@/hooks/use-customer-language';
 import styles from './customer-journey.module.css';
 
-export default function BranchRecommendationsLive({base,ids,busy}){
+export default function BranchRecommendationsLive({base,ids,busy,specialAssistance=false}){
   const {t}=useCustomerLanguage();
   const [result,setResult]=useState(null),[error,setError]=useState(null),[working,setWorking]=useState(false),[sort,setSort]=useState('least_wait'),[location,setLocation]=useState(null),[travel,setTravel]=useState(false);
-  const key=ids.join(',');
+  const key=ids.join(',')+':'+specialAssistance;
   async function request(){
     setWorking(true);setError(null);setResult(null);
-    try{const res=await api(`${base}/branch-recommendations/`,{method:'POST',data:{branch_service_ids:ids,sort,include_travel:travel,...(location?{location}:{})}});setResult({...res,key});}
+    try{const res=await api(`${base}/branch-recommendations/`,{method:'POST',data:{branch_service_ids:ids,sort,include_travel:travel,...(specialAssistance?{special_assistance:true}:{}),...(location?{location}:{})}});setResult({...res,key});}
     catch(e){setError(e);}finally{setWorking(false);}
   }
   function locate(){
