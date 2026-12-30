@@ -46,6 +46,40 @@ def reservations():
         appointment__journey__state__in=["COMPLETED","CANCELLED","ABANDONED"]).exclude(
         journey_stage__ticket__status__in=["COMPLETED","CANCELLED","NO_SHOW","EXPIRED","TERMINATED"])
 
+def special_appointment_staff(offering):
+    """Advisory roster of qualified dedicated-counter staff within the booking horizon."""
+    branch=offering.branch
+    p=policy(branch)
+    if not admission_allowed(branch) or not offering.is_active or not offering.service.is_active:
+        return []
+    profile=branch_profile_data(offering)["effective"]
+    if not profile["duration_minutes"] or profile["price"] is None:
+        return []
+    now=timezone.now()
+    earliest=now+timedelta(minutes=p.lead_minutes)
+    latest=now+timedelta(days=p.horizon_days)
+    duration=timedelta(minutes=profile["duration_minutes"])
+    shifts=StaffShift.objects.filter(
+        counter__branch=branch,counter__business=branch.business,counter__is_active=True,
+        counter__counterprofile__dedicated=True,
+        counter__counter_services__branch_service=offering,counter__counter_services__is_active=True,
+        membership__business=branch.business,membership__is_active=True,membership__user__is_active=True,
+        state__in=["SCHEDULED","WORKING"],starts_at__lte=latest,ends_at__gte=earliest+duration,
+    ).select_related("counter__branch","membership__user","membership__role_config").distinct().order_by("membership_id","pk")
+    from businesses.service_resources import resources_match
+    members={}
+    for shift in shifts:
+        member=shift.membership
+        if member.pk in members or max(earliest,shift.starts_at)+duration>shift.ends_at or not member_allowed(member,branch):
+            continue
+        if not StaffQualification.objects.filter(membership=member,offering=offering,is_active=True).exists():
+            continue
+        if resources_match(shift.counter,offering.pk,list(shift.resources.all())):
+            members[member.pk]=member
+    # Exact slot, schedule, staff, resource and reservation checks remain in planned_slots.
+    return list(members.values())
+
+
 def planned_slots(branch,selections,start,package_id=None,exclude=None,special_assistance=False):
     if exclude is not None:
         special_assistance=exclude.special_assistance

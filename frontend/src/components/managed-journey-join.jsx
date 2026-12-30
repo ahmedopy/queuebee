@@ -23,13 +23,20 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   const [error,setError]=useState(null);
   const ids=services.map(s=>Number(s.branch_service_id || s.id));
   const key=ids.join(',');
-  const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id,...(specialAssistance?{special_assistance:true}:{})}}))),[base,key,specialAssistance],15000);
+  const {data: options,error: optionsError,loading}=useLive(async()=>Promise.all(ids.map(id=>api(`${base}/staff-options/`,{params:{branch_service_id:id,...(specialAssistance?{special_assistance:true,visit_type:visitType}:{})}}))),[base,key,specialAssistance,visitType],15000);
   const {data: catalog}=useLive(()=>api(`${base}/packages/`),[base],15000);
   const packages=(catalog?.packages||[]).filter(p=>p.branch_service_ids.length===ids.length&&p.branch_service_ids.every(id=>ids.includes(id)));
-  const preferredAvailable=ids.length>0&&options?.length===ids.length&&options.every(item=>item.staff?.length>0);
+  const optionsReady=ids.length>0&&options?.length===ids.length;
+  const preferredEnabled=specialAssistance&&optionsReady&&options.every(item=>item.preferred_staff_enabled===true);
+  const preferredAvailable=optionsReady&&(specialAssistance
+    ?preferredEnabled&&options.some(item=>item.staff?.length>0)
+    :options.every(item=>item.staff?.length>0));
   const preferred=mode==='preferred'&&preferredAvailable;
-  const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:preferred?Number(staff[id]||0):null}));
-  const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||(preferred&&selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id))));
+  const selections=ids.map(id=>({branch_service_id:id,preferred_staff_id:preferred?(specialAssistance?Number(staff[id]||0)||null:Number(staff[id]||0)):null}));
+  const valid=ids.length>0&&ids.length<=10&&(mode==='automatic'||(preferred&&
+    (specialAssistance
+      ?selections.some(s=>s.preferred_staff_id!==null)&&selections.every((s,i)=>s.preferred_staff_id===null||options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id))
+      :selections.every((s,i)=>s.preferred_staff_id>0&&options?.[i]?.staff?.some(m=>m.id===s.preferred_staff_id)))));
   const selectionKey=JSON.stringify({selections,package_id:packageId?Number(packageId):null,channel,...(specialAssistance?{special_assistance:true}:{})});
   const activeQuote=quote?.selectionKey===selectionKey?quote:null;
   async function review(){
@@ -57,17 +64,18 @@ export default function ManagedJourneyJoin({base, services, busy, setBusy, reque
   }
   if(!ids.length)return null;
   return <div className={styles.stack}>
-    <ErrorNotice error={visitType==='queue'?(error||optionsError):mode==='preferred'?optionsError:null}/>
+    <ErrorNotice error={visitType==='queue'?(error||optionsError):(specialAssistance||mode==='preferred')?optionsError:null}/>
     {visitType==='queue'&&(remote?.available||channel==='remote')&&<Field label={t('Join method')}><select disabled={busy} value={channel} onChange={e=>{setChannel(e.target.value);setProof('');setQuote(null);}}><option value='walkin'>{t('At the branch')}</option>{remote?.available&&<option value='remote'>{t('Join remotely')}</option>}</select></Field>}
     {visitType==='queue'&&channel==='remote'&&<><Notice>{t('Arrival verification is required before calling.')} {remote?.policy?.arrival_minutes??'—'} {t('min')}</Notice><LocationProof base={base} value={proof} onChange={setProof} disabled={busy}/></>}
     <fieldset className={styles.staffPreference} disabled={busy}>
       <legend>{t('Staff preference')}</legend>
       <label className={styles.choice}><input type="radio" name="managed-staff" checked={mode==='automatic'} onChange={()=>{setMode('automatic');setQuote(null);}}/>{t('No preference — Best fit')}</label>
-      {(preferredAvailable||mode==='preferred')&&<label className={styles.choice}><input type="radio" name="managed-staff" disabled={!preferredAvailable} checked={mode==='preferred'} onChange={()=>{setMode('preferred');setQuote(null);}}/>{t('Choose preferred staff')}</label>}
+      {(preferredAvailable||mode==='preferred'||(specialAssistance&&(!optionsReady||preferredEnabled)))&&<label className={styles.choice}><input type="radio" name="managed-staff" disabled={!preferredAvailable} checked={mode==='preferred'} onChange={()=>{setMode('preferred');setQuote(null);}}/>{t('Choose preferred staff')}</label>}
+      {specialAssistance&&preferredEnabled&&!preferredAvailable&&mode!=='preferred'&&<Notice tone='warning'>{t('No qualified dedicated-counter staff are available for the selected services.')}</Notice>}
       {mode==='preferred'&&!preferredAvailable&&<Notice tone='warning'>{t('No qualified staff is currently available for the selected services. Choose automatic assignment or try again later.')}</Notice>}
       {preferred&&services.map((service,i)=><Field key={ids[i]} label={service.name}>
-        <select value={staff[ids[i]]||''} disabled={loading||!!optionsError} onChange={e=>{setStaff(prev=>({...prev,[ids[i]]:e.target.value}));setQuote(null);}}>
-          <option value="">{t('Preferred staff')}</option>
+        <select value={staff[ids[i]]||''} disabled={loading||!!optionsError||(specialAssistance&&!options?.[i]?.staff?.length)} onChange={e=>{setStaff(prev=>({...prev,[ids[i]]:e.target.value}));setQuote(null);}}>
+          <option value="">{t(specialAssistance?'No preference — Best fit':'Preferred staff')}</option>
           {(options?.[i]?.staff||[]).map(m=><option key={m.id} value={m.id}>{m.display_name}{m.average_rating!=null?` · ${m.average_rating}/5 (${m.review_count})`:''}</option>)}
         </select>
       </Field>)}

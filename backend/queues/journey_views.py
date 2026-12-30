@@ -98,12 +98,22 @@ class StaffOptions(PublicJourneyBase):
         s=serializers.IntegerField(min_value=1).run_validation(request.query_params.get("branch_service_id"))
         o=get_offering(b,s)
         from .journey_domain import check_admission,policy_for
-        check_admission(o)
+        special=serializers.BooleanField().run_validation(request.query_params.get("special_assistance",False))
+        # Advance special appointments use scheduled shifts, not today's working staff.
+        appointment=special and request.query_params.get("visit_type")=="appointment"
+        if not appointment:
+            check_admission(o)
         vals,_=policy_for(b)
-        if "features" in vals and "Preferred staff" not in vals["features"]:
-            return Response({"staff":[]})
+        enabled="features" not in vals or "Preferred staff" in vals["features"]
+        if not enabled:
+            return Response({"staff":[],**({"preferred_staff_enabled":False} if special else {})})
+        if appointment:
+            from .appointments import special_appointment_staff
+            members=special_appointment_staff(o)
+        else:
+            members=(m for _,m in candidates(o,special_assistance=special))
         result={}
-        for counter,m in candidates(o,special_assistance=serializers.BooleanField().run_validation(request.query_params.get("special_assistance",False))):
+        for m in members:
             # No email, phone or other private staff identity fields.
             if m.pk in result:
                 continue
@@ -111,7 +121,7 @@ class StaffOptions(PublicJourneyBase):
             summary=rating.aggregate(average=Avg("rating"),count=Count("id"))
             result[m.pk]={"id":m.pk,"display_name":(m.user.first_name.strip() or f"Staff {m.pk}"),
                 "average_rating":round(summary["average"],1) if summary["average"] is not None else None,"review_count":summary["count"]}
-        return Response({"staff":list(result.values())})
+        return Response({"staff":list(result.values()),**({"preferred_staff_enabled":True} if special else {})})
 
 class PublicPackageList(PublicJourneyBase):
     throttle_classes=[PublicServicesThrottle]

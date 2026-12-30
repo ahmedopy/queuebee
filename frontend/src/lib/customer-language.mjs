@@ -260,6 +260,7 @@ export const CUSTOMER_BN = Object.freeze({
   'Your selected services': 'আপনার নির্বাচিত সেবা',
   'A selected service is no longer available. Review the selection and choose again before joining.': 'নির্বাচিত একটি সেবা আর উপলব্ধ নেই। যোগ দেওয়ার আগে আবার সেবা নির্বাচন করুন।',
   'Clear unavailable selection': 'অনুপলব্ধ নির্বাচন মুছুন', 'Select at least one service.': 'অন্তত একটি সেবা নির্বাচন করুন।',
+  'No qualified dedicated-counter staff are available for the selected services.': 'নির্বাচিত সেবাগুলোর জন্য যোগ্য বিশেষ কাউন্টার কর্মী পাওয়া যাচ্ছে না।',
   'Staff preference': 'কর্মী পছন্দ', 'No preference — Best fit': 'নির্দিষ্ট পছন্দ নেই — উপযুক্ত কর্মী',
   'Continue with the existing queue.': 'বর্তমান সারিতে যোগ দিন।', 'Choose preferred staff': 'পছন্দের কর্মী নির্বাচন করুন',
   'Request a specific qualified staff member.': 'নির্দিষ্ট যোগ্য কর্মীর জন্য অনুরোধ করুন।',
